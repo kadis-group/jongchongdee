@@ -143,7 +143,7 @@ function posText(o){
   o.lines.forEach((l,i)=>{
     if(l.k==='b') L.push(`${l.qty} ขนมปังปิ้ง ${l.name}`);
     else{
-      L.push(`${l.qty} ${l.name} | ${l.sweetText} | ${l.size}${l.bag?' ถุงกระดาษ':''}`+(l.tops&&l.tops.length?` | ท็อป: ${l.tops.map(t=>t.name).join(', ')}`:''));
+      L.push(`${l.qty} ${l.name} | ${l.sweetText} | ${l.size}${l.bag?' ถุงกระดาษ':''}`+(l.tops&&l.tops.length?` | ท็อป: ${l.tops.map(t=>t.name+((t.qty||1)>1?' ×'+t.qty:'')).join(', ')}`:''));
     }
   });
   if(o.note) L.push('หมายเหตุ: '+o.note);
@@ -161,7 +161,7 @@ function renderTabs(){
 
 function lineHtml(l){
   if(l.k==='b') return `<li><b>${l.qty}</b> ขนมปังปิ้ง ${esc(l.name)}</li>`;
-  const tops = l.tops&&l.tops.length ? `<span class="tops">+ ${l.tops.map(t=>esc(t.name)).join(', ')}</span>` : '';
+  const tops = l.tops&&l.tops.length ? `<span class="tops">+ ${l.tops.map(t=>esc(t.name)+((t.qty||1)>1?' <b>×'+t.qty+'</b>':'')).join(', ')}</span>` : '';
   return `<li><b>${l.qty}</b> ${esc(l.name)} · ${esc(l.size)}${l.bag?' <b>ถุงกระดาษ</b>':''} · ${esc(l.sweetText)}${tops}</li>`;
 }
 
@@ -268,7 +268,7 @@ function openEdit(f){
 function closeEdit(){ ed=null; const v=document.getElementById('ov'); if(v) v.remove(); }
 function edTotal(){
   let t=0; ed.lines.forEach(e=>{ if(e.qty<=0) return; const l=e.orig; let u=l.unit||0;
-    (l.tops||[]).forEach(tp=>{ if(!e.tops.includes(tp.id)) u-=tp.price; }); t+=u*e.qty; });
+    (l.tops||[]).forEach(tp=>{ if(!e.tops.includes(tp.id)) u-=tp.price*(tp.qty||1); }); t+=u*e.qty; });
   return t;
 }
 function edQty(i,d){ const e=ed.lines[i]; e.qty=Math.max(0,Math.min(e.max,e.qty+d)); renderEdit(); }
@@ -280,7 +280,7 @@ function renderEdit(){
   const rows = ed.lines.map((e,i)=>{
     const l=e.orig, gone=e.qty<=0;
     const sw = (!gone && l.sweet) ? ['25','50'].map(x=>`<button class="chip ${e.sweet===x?'on':''}" onclick="edSweet(${i},'${x}')">${x==='25'?'หวานน้อย 25%':'หวานปกติ'}</button>`).join('') : '';
-    const tp = gone ? '' : (l.tops||[]).map(t=>`<button class="chip ${e.tops.includes(t.id)?'':'cut'}" onclick="edTop(${i},'${t.id}')">${e.tops.includes(t.id)?'+ ':'ไม่เอา '}${esc(t.name)}</button>`).join('');
+    const tp = gone ? '' : (l.tops||[]).map(t=>`<button class="chip ${e.tops.includes(t.id)?'':'cut'}" onclick="edTop(${i},'${t.id}')">${e.tops.includes(t.id)?'+ ':'ไม่เอา '}${esc(t.name)}${(t.qty||1)>1?' ×'+t.qty:''}</button>`).join('');
     return `<div class="el ${gone?'gone':''}"><div class="en">${esc(l.name)}${l.size?' · '+esc(l.size):''}${l.bag?' · ถุงกระดาษ':''}</div>
       <div class="er"><div class="step"><button onclick="edQty(${i},-1)">−</button><b>${e.qty}</b><button onclick="edQty(${i},1)">+</button></div>
       <button class="chip del" onclick="edGone(${i})">${gone?'กู้คืนรายการ':'หมด · ลบรายการ'}</button></div>
