@@ -54,7 +54,6 @@
   .lines li:first-child{border-top:0}
   .lines b{color:var(--red)}
   .tops{display:block;color:var(--mute);font-size:16px}
-  .pts{background:#fff7e6;border:1px dashed #e0a100;color:#8a5a00;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:16px;font-weight:700}
   .note{background:var(--red-l);border-radius:10px;padding:8px 10px;margin:6px 0;font-size:16px}
   .meta{display:flex;justify-content:space-between;color:var(--mute);font-size:15px;margin-top:4px}
   .acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
@@ -173,7 +172,7 @@ function actions(o){
       return `<button class="btn" onclick="setSt('${f}','รอจ่าย')">คีย์ POS แล้ว · ส่ง QR แล้ว</button><button class="btn sec" onclick="openEdit('${f}')">✏️ แก้ไข</button><button class="btn sec" onclick="copyPos('${f}')">คัดลอกรายการ</button><button class="btn gray" onclick="cancelOrder('${f}')">ยกเลิก</button>`;
     case 'รอจ่าย': return `<button class="btn" onclick="setSt('${f}','กำลังทำ')">POS ขึ้นจ่ายแล้ว · เริ่มทำ</button><button class="btn sec" onclick="copyPos('${f}')">คัดลอกรายการ</button><button class="btn gray" onclick="cancelOrder('${f}')">ยกเลิก</button>`;
     case 'กำลังทำ': return `<button class="btn" onclick="setSt('${f}','พร้อมรับ')">ทำเสร็จ · พร้อมรับ</button><button class="btn gray" onclick="setSt('${f}','รอจ่าย')">ย้อนกลับ</button>`;
-    case 'พร้อมรับ': return `<div class="pts" style="flex:1 1 100%">🎁 ลูกค้ามารับแล้ว ให้แต้มสะสมด้วยนะครับ: แอป LINE OA → บัตรสะสมแต้ม → แสดง QR ให้ลูกค้าสแกน</div><button class="btn" onclick="setSt('${f}','รับแล้ว')">ให้แต้มแล้ว · ลูกค้ารับแล้ว</button><button class="btn gray" onclick="setSt('${f}','กำลังทำ')">ย้อนกลับ</button>`;
+    case 'พร้อมรับ': return `<button class="btn" onclick="setSt('${f}','รับแล้ว')">ลูกค้ารับแล้ว</button><button class="btn gray" onclick="setSt('${f}','กำลังทำ')">ย้อนกลับ</button>`;
     default: return `<button class="btn gray" onclick="setSt('${f}','ใหม่')">เปิดออเดอร์อีกครั้ง</button>`;
   }
 }
