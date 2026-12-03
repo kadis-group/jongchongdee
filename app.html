@@ -4,8 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>จงชงดี · สั่งล่วงหน้า</title>
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <style>
   :root{--red:#C8102E;--red-d:#9E0B22;--red-l:#FDECEE;--ink:#262626;--mute:#707070;--line:#ececec;--bg:#fff}
@@ -245,6 +248,8 @@ function addToCart(line) {
 }
 
 /* ===== เริ่มต้น ===== */
+let initP = null;
+const stripCfg = c => { const x = Object.assign({}, c); delete x.now; return JSON.stringify(x); };
 async function boot() {
   try {
     if (DEMO_MODE) {
@@ -252,19 +257,35 @@ async function boot() {
       cfg.now = Date.now(); skew = 0;
       $('#demo').style.display = 'block';
       profile = { displayName: '' };
+      cat = ''; render();
     } else {
-      if (LIFF_ID && window.liff) {
-        await liff.init({ liffId: LIFF_ID });
-        if (!liff.isLoggedIn()) { liff.login(); return; }
-        try { profile = await liff.getProfile(); } catch (e) { profile = null; }
-        try { idToken = liff.getIDToken(); } catch (e) { idToken = null; }
-      }
-      const r = await fetch(API_URL + '?action=config');
-      cfg = await r.json();
-      skew = cfg.now - Date.now();
+      // ดึงเมนูทันที ขนานกับการเปิด LIFF (เดิมรอ LIFF เสร็จก่อนแล้วค่อยดึง ทำให้ช้า)
+      const cfgP = fetch(API_URL + '?action=config').then(r => r.json());
+      cfgP.catch(() => { });
+      initP = (async () => {
+        if (LIFF_ID && window.liff) {
+          await liff.init({ liffId: LIFF_ID });
+          if (!liff.isLoggedIn()) { liff.login(); return false; }
+          try { profile = await liff.getProfile(); } catch (e) { profile = null; }
+          try { idToken = liff.getIDToken(); } catch (e) { idToken = null; }
+        }
+        return true;
+      })();
+      initP.catch(() => { });
+      // เปิดจากเมนูที่จำไว้ในเครื่องได้ทันที แล้วค่อยอัปเดตเมื่อข้อมูลล่าสุดมาถึง
+      let painted = false;
+      try {
+        const c = JSON.parse(localStorage.getItem('jcd_cfg') || 'null');
+        if (c && c.cfg && Array.isArray(c.cfg.drinks) && Date.now() - c.t < 7 * 86400000) { cfg = c.cfg; skew = c.skew || 0; cat = ''; render(); painted = true; }
+      } catch (e) { }
+      if (!(await initP)) return;
+      let fresh;
+      try { fresh = await cfgP; } catch (e) { if (!painted) throw e; return; }
+      const same = painted && stripCfg(fresh) === stripCfg(cfg);
+      cfg = fresh; skew = cfg.now - Date.now();
+      try { localStorage.setItem('jcd_cfg', JSON.stringify({ t: Date.now(), skew, cfg })); } catch (e) { }
+      if (!same) { if (!painted) cat = ''; render(); }
     }
-    cat = '';
-    render();
     pruneLast();
     const closedMsg = !cfg.ordersOpen ? 'ตอนนี้ร้านหยุดรับออเดอร์ออนไลน์ชั่วคราว ขออภัยด้วยนะคะ<br>ขอบคุณค่ะ' : (!inWin() ? `ตอนนี้ร้านปิดรับออเดอร์ออนไลน์แล้วค่ะ<br>รับออเดอร์ทุกวัน ${fmtMin(cfg.prefs.orderFrom)}–${fmtMin(cfg.prefs.orderTo)} น.<br>กลับมาสั่งใหม่ในเวลานี้ได้เลยนะคะ<br>ขอบคุณค่ะ` : '');
     if (closedMsg) alertBox(`<h3 style="color:var(--red)">ร้านปิดรับออเดอร์ออนไลน์</h3><p style="font-size:17px;line-height:1.6;margin:10px 0 18px">${closedMsg}</p><button class="btn" id="mok">รับทราบ</button>`, () => closeModal(), { center: true });
@@ -351,7 +372,7 @@ function renderPickup() {
     }
     else if (t.id === 'goMenu') { enterMenu(); }
     else if (t.dataset.dismiss) { dropLast(t.dataset.dismiss); renderPickup(); }
-    else if (t.dataset.last !== undefined) { const arr = loadLast().filter(lo => lo.pickupDate >= bkk(nowMs()).ds); lastOrder = arr[+t.dataset.last]; lastStatus = 'ใหม่'; view = 'done'; render(); }
+    else if (t.dataset.last !== undefined) { const arr = loadLast().filter(lo => lo.pickupDate >= bkk(nowMs()).ds); lastOrder = arr[+t.dataset.last]; lastStatus = ''; view = 'done'; render(); }
   };
 }
 
@@ -504,6 +525,7 @@ async function submit() {
     return;
   }
   submitting = true; $('#send').disabled = true; $('#send').textContent = 'กำลังส่ง…';
+  if (initP) { try { await initP; } catch (e) { } }
   const payload = {
     action: 'order', userId: profile && profile.userId || '', idToken: idToken || '', name, note: cartNote.trim(),
     pickupDate: pickup.date, pickupTime: pickup.time,
@@ -598,7 +620,7 @@ function renderDone() {
 
 function paintStatus(o) {
   const box = $('#stbox'); if (!box) return;
-  const t = STATUS_TXT[lastStatus] || STATUS_TXT['ใหม่'];
+  const t = lastStatus ? (STATUS_TXT[lastStatus] || STATUS_TXT['ใหม่']) : ['กำลังเช็กสถานะล่าสุด…', 'รอสักครู่นะคะ'];
   const idx = STEPS.indexOf(lastStatus);
   box.innerHTML = `<div class="stbox ${lastStatus === 'พร้อมรับ' ? 'ready' : ''}"><h3>${esc(t[0])}</h3><p>${esc(t[1])}</p>${idx >= 0 ? `<div class="prog">${STEPS.map((x, i) => `<i class="${i <= idx ? 'on' : ''}"></i>`).join('')}</div>` : ''}</div>`;
 }
