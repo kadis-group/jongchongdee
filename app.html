@@ -86,6 +86,12 @@
   .top.on .ck{background:var(--red);border-color:var(--red)}
   .top .t{flex:1}
   .top small{color:var(--mute)}
+  .toprow{display:flex;gap:8px;align-items:stretch}
+  .toprow .top{flex:1}
+  .tstep{display:flex;align-items:center;gap:4px;border:1.5px solid var(--red);border-radius:14px;padding:0 4px;background:#fff}
+  .tstep button{width:36px;height:40px;border:0;background:none;font-size:22px;font-weight:700;color:var(--red);cursor:pointer}
+  .tstep button:disabled{opacity:.3}
+  .tstep b{min-width:18px;text-align:center;font-size:17px}
   .qty{display:flex;align-items:center;gap:14px;justify-content:center;margin:14px 0 6px}
   .qty button{width:42px;height:42px;border-radius:50%;border:1.5px solid var(--red);background:#fff;color:var(--red);font-size:22px;font-weight:700}
   .qty b{min-width:28px;text-align:center;font-size:20px}
@@ -224,6 +230,8 @@ const drinkOf = id => cfg.drinks.find(d => d.id === id);
 const topOf = id => cfg.tops.find(t => t.id === id);
 const breadOf = id => cfg.bread.find(b => b.id === id);
 const topOk = t => toMin(t.from) <= toMin(pickup.time);
+const TOP_MAX = 3;   // ท็อปปิ้งแต่ละอย่างเพิ่มได้สูงสุด 3 ตัก
+const topGroups = ids => { const m = []; (ids || []).forEach(id => { const g = m.find(x => x.id === id); if (g) g.n++; else m.push({ id, n: 1 }); }); return m; };
 function unitPrice(l) {
   if (l.k === 'b') return (breadOf(l.id) || { price: 0 }).price;
   const d = drinkOf(l.id); if (!d) return 0;
@@ -238,7 +246,7 @@ function lineDesc(l) {
   const d = drinkOf(l.id) || { name: '?' };
   const parts = [l.size + (l.bag ? ' ถุงกระดาษ' : '')];
   if (d.sweet) parts.push((SWEETS.find(s => s.v === l.sweet) || SWEETS[1]).label);
-  if (l.tops && l.tops.length) parts.push('+ ' + l.tops.map(id => (topOf(id) || {}).name).join(', '));
+  if (l.tops && l.tops.length) parts.push('+ ' + topGroups(l.tops).map(g => (topOf(g.id) || {}).name + (g.n > 1 ? ' ×' + g.n : '')).join(', '));
   return { name: d.name, detail: parts.join(' · ') };
 }
 function mergeCart() {
@@ -450,11 +458,11 @@ function openItem(id, editIdx) {
       <div class="lbl">ภาชนะ<span>ถุงกระดาษ: ${bagSizes(d).join(', ')}</span></div>
       <div class="chips"><button class="chip ${st.bag ? '' : 'on'}" data-bag="0">แก้ว</button><button class="chip ${st.bag ? 'on' : ''}" data-bag="1" ${bagSizes(d).includes(st.size) ? '' : 'disabled'}>ถุงกระดาษ</button></div>
       ${d.sweet ? `<div class="lbl">ความหวาน</div><div class="chips">${SWEETS.map(s => `<button class="chip ${st.sweet === s.v ? 'on' : ''}" data-sweet="${s.v}">${s.label}</button>`).join('')}</div>` : ''}
-      <div class="lbl">ท็อปปิ้ง<span>เลือกได้หลายอย่าง</span></div>
-      <div class="tops">${cfg.tops.map(t => { const ok = topOk(t), on = st.tops.includes(t.id); return `
+      <div class="lbl">ท็อปปิ้ง<span>เลือกได้หลายอย่าง · เพิ่มได้สูงสุด ${TOP_MAX} ตัก</span></div>
+      <div class="tops">${cfg.tops.map(t => { const ok = topOk(t), n = st.tops.filter(x => x === t.id).length, on = n > 0; return `<div class="toprow">
         <button class="top ${on ? 'on' : ''} ${ok ? '' : 'dis'}" data-top="${t.id}" ${ok ? '' : 'disabled'}>
-          <span class="ck">${on ? '✓' : ''}</span><span class="t">${esc(t.name)}${ok ? '' : `<br><small>เริ่มขาย ${esc(t.from)} น. (เวลารับที่เลือกยังไม่ถึง)</small>`}</span><span>+${t.price}฿</span>
-        </button>`; }).join('')}</div>
+          <span class="ck">${on ? '✓' : ''}</span><span class="t">${esc(t.name)}${ok ? '' : `<br><small>เริ่มขาย ${esc(t.from)} น. (เวลารับที่เลือกยังไม่ถึง)</small>`}</span><span>+${t.price * (n || 1)}฿</span>
+        </button>${on ? `<div class="tstep"><button data-tminus="${t.id}" aria-label="ลด">−</button><b>${n}</b><button data-tplus="${t.id}" aria-label="เพิ่ม" ${n >= TOP_MAX ? 'disabled' : ''}>+</button></div>` : ''}</div>`; }).join('')}</div>
       <div class="qty"><button data-q="-1" aria-label="ลด">−</button><b>${st.qty}</b><button data-q="1" aria-label="เพิ่ม">+</button></div>
       <button class="btn" id="save">${editing ? 'บันทึกการแก้ไข' : 'ใส่ตะกร้า'} · ${price * st.qty} บาท</button>
       <p class="center"><button class="link g" id="cancel">ยกเลิก</button></p>`,
@@ -463,7 +471,9 @@ function openItem(id, editIdx) {
         if (t.dataset.size) { st.size = t.dataset.size; if (st.bag && !bagSizes(d).includes(st.size)) st.bag = false; draw(); }
         else if (t.dataset.bag) { st.bag = t.dataset.bag === '1'; draw(); }
         else if (t.dataset.sweet) { st.sweet = t.dataset.sweet; draw(); }
-        else if (t.dataset.top) { const i = st.tops.indexOf(t.dataset.top); if (i >= 0) st.tops.splice(i, 1); else st.tops.push(t.dataset.top); draw(); }
+        else if (t.dataset.top) { const id = t.dataset.top; if (st.tops.includes(id)) st.tops = st.tops.filter(x => x !== id); else st.tops.push(id); draw(); }
+        else if (t.dataset.tplus) { const id = t.dataset.tplus; if (st.tops.filter(x => x === id).length < TOP_MAX) st.tops.push(id); draw(); }
+        else if (t.dataset.tminus) { const i = st.tops.indexOf(t.dataset.tminus); if (i >= 0) st.tops.splice(i, 1); draw(); }
         else if (t.dataset.q) { st.qty = Math.max(1, Math.min(20, st.qty + +t.dataset.q)); draw(); }
         else if (t.id === 'cancel') closeModal();
         else if (t.id === 'save') {
