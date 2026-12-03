@@ -119,6 +119,10 @@
   .err{color:var(--red-d);background:var(--red-l);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:14px}
   .center{text-align:center}
   .done{padding-top:0;padding-bottom:14px}
+  .spin{width:46px;height:46px;margin:18px auto 8px;border:5px solid var(--red-l);border-top-color:var(--red);border-radius:50%;animation:rot .8s linear infinite}
+  @keyframes rot{to{transform:rotate(360deg)}}
+  .plist{list-style:none;padding:0;margin:12px 0;text-align:left;font-size:15px}
+  .plist li{padding:6px 0;border-bottom:1px solid var(--line)}
   .done .ok{width:52px;height:52px;font-size:28px;margin:14px auto 6px}
   .done h2{margin:4px 0 0}
   .done .big{font-size:30px;line-height:1.15}
@@ -474,7 +478,10 @@ function openItem(id, editIdx) {
 }
 
 /* ===== ตะกร้า ===== */
+let warmT = 0;
+function warmUp() { if (DEMO_MODE || Date.now() - warmT < 120000) return; warmT = Date.now(); fetch(API_URL + '?action=status&full=warm').catch(() => { }); }
 function openCart() {
+  warmUp();
   if (!cartName && profile && profile.displayName) cartName = profile.displayName;
   const draw = () => {
     if (!cart.length) { closeModal(); render(); return; }
@@ -523,8 +530,13 @@ async function submit() {
     nm.addEventListener('input', () => nm.classList.remove('bad'), { once: true });
     return;
   }
-  submitting = true; $('#send').disabled = true; $('#send').textContent = 'กำลังส่ง…';
-  if (initP) { try { await initP; } catch (e) { } }
+  submitting = true;
+  // แสดงหน้ายืนยันทันที (ไม่ต้องรอระบบร้าน) แล้วค่อยใส่เลขออเดอร์เมื่อร้านรับเรียบร้อย
+  lastOrder = { pending: true, no: '', pickupDate: pickup.date, pickupTime: pickup.time, total: cartTotal(),
+    lines: cart.map(l => { if (l.k === 'b') return l.qty + ' × ขนมปังปิ้ง ' + ((breadOf(l.id) || {}).name || ''); const d = lineDesc(l); return l.qty + ' × ' + d.name + (d.detail ? ' · ' + d.detail : ''); }) };
+  closeModal(); view = 'done'; render(); window.scrollTo(0, 0);
+  // รอ LINE โหลดเสร็จได้ไม่เกิน 1.5 วิ (ปกติเสร็จไปนานแล้ว) ไม่ให้ค้าง
+  if (initP) { try { await Promise.race([initP, new Promise(r => setTimeout(r, 1500))]); } catch (e) { } }
   const payload = {
     action: 'order', userId: profile && profile.userId || '', idToken: idToken || '', name, note: cartNote.trim(),
     pickupDate: pickup.date, pickupTime: pickup.time,
@@ -538,13 +550,12 @@ async function submit() {
       res = await r.json();
     }
     submitting = false;
-    if (!res.ok) { handleFail(res); return; }
+    if (!res.ok) { lastOrder = null; view = 'menu'; render(); handleFail(res); return; }
     lastOrder = res; lastStatus = 'ใหม่'; saveLast({ full: res.full, no: res.no, pickupDate: res.pickupDate, pickupTime: res.pickupTime }); cart = []; cartNote = ''; closeModal(); view = 'done'; render(); window.scrollTo(0, 0);
     sendToChat(res, name);
   } catch (e) {
-    submitting = false;
-    $('#send').disabled = false; $('#send').textContent = 'ส่งออเดอร์';
-    $('#cerr').innerHTML = '<div class="err">ส่งไม่สำเร็จ ตรวจสัญญาณอินเทอร์เน็ตแล้วลองอีกครั้ง</div>';
+    submitting = false; lastOrder = null; view = 'menu'; render();
+    alertBox(`<h3>ส่งออเดอร์ไม่สำเร็จ</h3><p>ตรวจสัญญาณอินเทอร์เน็ตแล้วกดส่งใหม่อีกครั้งนะคะ (รายการในตะกร้ายังอยู่ครบ)</p><button class="btn" id="mok">ตกลง</button>`, () => { closeModal(); openCart(); });
   }
 }
 
@@ -580,6 +591,16 @@ async function sendToChat(res, name) {
 
 function renderDone() {
   const o = lastOrder;
+  if (o && o.pending) {
+    if (statusTimer) { clearInterval(statusTimer); statusTimer = null; }
+    $('#app').innerHTML = `<div class="sec center done">
+      <div class="spin"></div>
+      <h2 style="font-size:22px">กำลังส่งออเดอร์ให้ร้าน…</h2>
+      <p class="sub">รับ ${dayLabel(o.pickupDate)} ${esc(o.pickupTime)} น. · ${o.total} บาท<br>อีกไม่กี่วินาที อย่าเพิ่งปิดหน้านี้นะคะ</p>
+      <ul class="plist">${o.lines.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    </div>`;
+    return;
+  }
   $('#app').innerHTML = `<div class="sec center done">
     <div class="ok">✓</div>
     <h2 style="font-size:22px">ส่งออเดอร์แล้ว</h2>
