@@ -261,12 +261,31 @@ async function boot() {
     }
     cat = '';
     render();
+    pruneLast();
     const closedMsg = !cfg.ordersOpen ? 'ตอนนี้ร้านหยุดรับออเดอร์ออนไลน์ชั่วคราว ขออภัยด้วยนะคะ<br>ขอบคุณค่ะ' : (!inWin() ? `ตอนนี้ร้านปิดรับออเดอร์ออนไลน์แล้วค่ะ<br>รับออเดอร์ทุกวัน ${fmtMin(cfg.prefs.orderFrom)}–${fmtMin(cfg.prefs.orderTo)} น.<br>กลับมาสั่งใหม่ในเวลานี้ได้เลยนะคะ<br>ขอบคุณค่ะ` : '');
     if (closedMsg) alertBox(`<h3 style="color:var(--red)">ร้านปิดรับออเดอร์ออนไลน์</h3><p style="font-size:17px;line-height:1.6;margin:10px 0 18px">${closedMsg}</p><button class="btn" id="mok">รับทราบ</button>`, () => closeModal(), { center: true });
   } catch (e) {
     $('#app').innerHTML = '<div class="loading">เปิดหน้าสั่งไม่สำเร็จ กรุณาลองใหม่อีกครั้ง หรือทักแชตร้านได้เลย<br><br><button class="btn ghost" onclick="location.reload()">ลองใหม่</button></div>';
   }
 }
+
+/* เช็กออเดอร์ที่เก็บไว้ในเครื่อง: รับแล้ว/ไม่พบ → เอาป้ายออก, ร้านยกเลิก → ขึ้นป้ายแจ้งยกเลิก (กด ✕ เพื่อปิด) */
+async function pruneLast() {
+  if (DEMO_MODE) return;
+  const list = loadLast(); if (!list.length) return;
+  let changed = false;
+  await Promise.all(list.map(async lo => {
+    if (lo.cx) return;
+    try {
+      const r = await (await fetch(API_URL + '?action=status&full=' + encodeURIComponent(lo.full))).json();
+      if (r && r.ok && r.status === 'รับแล้ว') { dropLast(lo.full); changed = true; }
+      else if (r && r.ok && r.status === 'ยกเลิก') { saveLast(Object.assign({}, lo, { cx: true })); changed = true; }
+      else if (r && !r.ok && r.code === 'NOTFOUND') { dropLast(lo.full); changed = true; }
+    } catch (e) { }
+  }));
+  if (changed && view === 'pickup') renderPickup();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && view === 'pickup') pruneLast(); });
 
 /* ===== วาดหน้าจอ ===== */
 function render() {
@@ -290,7 +309,7 @@ function renderPickup() {
   const oldRow = document.querySelector('#daychips'), keepX = oldRow ? oldRow.scrollLeft : 0, keepY = window.scrollY;
   $('#app').innerHTML = `
     <div class="hero"><small>สั่งล่วงหน้า · รับที่ร้าน</small><h1>${esc(cfg.shop)}</h1></div>
-    ${loadLast().filter(lo => lo.pickupDate >= np.ds).map((lo, i) => `<button class="banner lastbtn" data-last="${i}">ดูสถานะออเดอร์ <b>${esc(lo.no)}</b> · รับ ${dayLabel(lo.pickupDate)} ${esc(lo.pickupTime)} น. ›</button>`).join('')}
+    ${loadLast().filter(lo => lo.pickupDate >= np.ds).map((lo, i) => lo.cx ? `<button class="banner lastbtn" data-dismiss="${esc(lo.full)}">ออเดอร์ <b>${esc(lo.no)}</b> ถูกร้านยกเลิก · ทักแชตร้านได้เลยนะคะ ✕</button>` : `<button class="banner lastbtn" data-last="${i}">ดูสถานะออเดอร์ <b>${esc(lo.no)}</b> · รับ ${dayLabel(lo.pickupDate)} ${esc(lo.pickupTime)} น. ›</button>`).join('')}
     ${cfg.ordersOpen ? (inWin() ? '' : `<div class="banner">ตอนนี้ร้านปิดรับออเดอร์ออนไลน์ รับออเดอร์ ${fmtMin(cfg.prefs.orderFrom)}–${fmtMin(cfg.prefs.orderTo)} น. ค่ะ</div>`) : '<div class="banner">ตอนนี้ร้านหยุดรับออเดอร์ออนไลน์ชั่วคราว ขออภัยด้วยนะคะ</div>'}
     <div class="sec">
       <h2>1. เลือกวันที่จะมารับ</h2>
@@ -327,6 +346,7 @@ function renderPickup() {
       syncGo();
     }
     else if (t.id === 'goMenu') { enterMenu(); }
+    else if (t.dataset.dismiss) { dropLast(t.dataset.dismiss); renderPickup(); }
     else if (t.dataset.last !== undefined) { const arr = loadLast().filter(lo => lo.pickupDate >= bkk(nowMs()).ds); lastOrder = arr[+t.dataset.last]; lastStatus = 'ใหม่'; view = 'done'; render(); }
   };
 }
