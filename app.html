@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<link rel="preconnect" href="https://static.line-scdn.net">
 <style>
   :root{--red:#C8102E;--red-d:#9E0B22;--red-l:#FDECEE;--ink:#262626;--mute:#707070;--line:#ececec;--bg:#fff}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -259,16 +259,16 @@ async function boot() {
       profile = { displayName: '' };
       cat = ''; render();
     } else {
-      // ดึงเมนูทันที ขนานกับการเปิด LIFF (เดิมรอ LIFF เสร็จก่อนแล้วค่อยดึง ทำให้ช้า)
-      const cfgP = fetch(API_URL + '?action=config').then(r => r.json());
+      // ดึงเมนูทันที (หน้า index เริ่มดึงไว้ให้ก่อนแล้ว) ขนานกับการโหลด LINE — ไม่รอ LINE เสร็จก่อนแสดงเมนู
+      const cfgP = (window.__cfgP || fetch(API_URL + '?action=config').then(r => r.json()));
       cfgP.catch(() => { });
       initP = (async () => {
-        if (LIFF_ID && window.liff) {
-          await liff.init({ liffId: LIFF_ID });
-          if (!liff.isLoggedIn()) { liff.login(); return false; }
-          try { profile = await liff.getProfile(); } catch (e) { profile = null; }
-          try { idToken = liff.getIDToken(); } catch (e) { idToken = null; }
-        }
+        if (!LIFF_ID) return true;
+        if (!window.liff) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
+        await liff.init({ liffId: LIFF_ID });
+        if (!liff.isLoggedIn()) { liff.login(); return false; }
+        try { idToken = liff.getIDToken(); } catch (e) { idToken = null; }
+        try { profile = await liff.getProfile(); } catch (e) { profile = null; }
         return true;
       })();
       initP.catch(() => { });
@@ -278,9 +278,8 @@ async function boot() {
         const c = JSON.parse(localStorage.getItem('jcd_cfg') || 'null');
         if (c && c.cfg && Array.isArray(c.cfg.drinks) && Date.now() - c.t < 7 * 86400000) { cfg = c.cfg; skew = c.skew || 0; cat = ''; render(); painted = true; }
       } catch (e) { }
-      if (!(await initP)) return;
       let fresh;
-      try { fresh = await cfgP; } catch (e) { if (!painted) throw e; return; }
+      try { fresh = await cfgP; if (!fresh || !fresh.ok) throw 0; } catch (e) { if (!painted) throw e; return; }
       const same = painted && stripCfg(fresh) === stripCfg(cfg);
       cfg = fresh; skew = cfg.now - Date.now();
       try { localStorage.setItem('jcd_cfg', JSON.stringify({ t: Date.now(), skew, cfg })); } catch (e) { }
