@@ -98,6 +98,10 @@
   input[type=text]:focus,textarea:focus{outline:none;border-color:var(--red)}
   input.bad{border:2px solid var(--red);background:#fff5f6}
   .lastbtn{display:block;width:calc(100% - 36px);text-align:left;border:0;font:inherit;font-size:15px}
+  .lastrow{display:flex;gap:8px;align-items:stretch;margin:14px 18px 0}
+  .lastrow .banner{margin:0;flex:1;width:auto}
+  .lastrow .cxtxt{cursor:default}
+  .xdis{flex:0 0 46px;border:0;border-radius:14px;background:var(--red-l);color:var(--red-d);font:inherit;font-size:20px;font-weight:700;cursor:pointer}
   .stbox{border-radius:18px;background:var(--red-l);padding:16px;margin:16px 0;text-align:center}
   .stbox.ready{background:#1f9d55;color:#fff}
   .stbox h3{margin:6px 0 2px;font-size:20px}
@@ -309,7 +313,7 @@ function renderPickup() {
   const oldRow = document.querySelector('#daychips'), keepX = oldRow ? oldRow.scrollLeft : 0, keepY = window.scrollY;
   $('#app').innerHTML = `
     <div class="hero"><small>สั่งล่วงหน้า · รับที่ร้าน</small><h1>${esc(cfg.shop)}</h1></div>
-    ${loadLast().filter(lo => lo.pickupDate >= np.ds).map((lo, i) => lo.cx ? `<button class="banner lastbtn" data-dismiss="${esc(lo.full)}">ออเดอร์ <b>${esc(lo.no)}</b> ถูกร้านยกเลิก · ทักแชตร้านได้เลยนะคะ ✕</button>` : `<button class="banner lastbtn" data-last="${i}">ดูสถานะออเดอร์ <b>${esc(lo.no)}</b> · รับ ${dayLabel(lo.pickupDate)} ${esc(lo.pickupTime)} น. ›</button>`).join('')}
+    ${loadLast().filter(lo => lo.pickupDate >= np.ds).map((lo, i) => `<div class="lastrow">${lo.cx ? `<div class="banner cxtxt">ออเดอร์ <b>${esc(lo.no)}</b> ถูกร้านยกเลิก · ทักแชตร้านได้เลยนะคะ</div>` : `<button class="banner lastbtn" data-last="${i}">ดูสถานะออเดอร์ <b>${esc(lo.no)}</b> · รับ ${dayLabel(lo.pickupDate)} ${esc(lo.pickupTime)} น. ›</button>`}<button class="xdis" data-dismiss="${esc(lo.full)}" aria-label="ปิดป้ายนี้">✕</button></div>`).join('')}
     ${cfg.ordersOpen ? (inWin() ? '' : `<div class="banner">ตอนนี้ร้านปิดรับออเดอร์ออนไลน์ รับออเดอร์ ${fmtMin(cfg.prefs.orderFrom)}–${fmtMin(cfg.prefs.orderTo)} น. ค่ะ</div>`) : '<div class="banner">ตอนนี้ร้านหยุดรับออเดอร์ออนไลน์ชั่วคราว ขออภัยด้วยนะคะ</div>'}
     <div class="sec">
       <h2>1. เลือกวันที่จะมารับ</h2>
