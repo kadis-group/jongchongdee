@@ -84,6 +84,7 @@
 <nav id="tabs"></nav>
 <main>
   <button id="alertBar" class="alert" onclick="ackAll()"></button>
+  <button id="upd" class="sound" style="display:none;width:100%" onclick="location.reload()">🔄 มีหน้าพนักงานเวอร์ชันใหม่ · แตะเพื่ออัปเดต</button>
   <div id="soundBox" class="sound" onclick="enableSound()">🔔 แตะที่นี่เพื่อเปิดเสียงเตือนออเดอร์ใหม่</div>
   <div id="err"></div>
   <div id="view"></div>
@@ -329,6 +330,13 @@ function beep(){
   [1047,1319,1568,2093].forEach(f=>{ tone(f,t0+2.0,0.9,'square',0.28); tone(f/2,t0+2.0,0.9,'triangle',0.4); });
 }
 
+const BUILD = 'b20261203-2130';
+// เช็กทุก 3 นาทีว่ามีหน้าพนักงานเวอร์ชันใหม่ไหม (กันเครื่องร้านค้างหน้าเก่า)
+async function checkUpdate(){
+  try{ const t = await (await fetch(location.pathname+'?v='+Date.now(), {cache:'no-store'})).text();
+    if(t.indexOf("BUILD = '")>=0 && t.indexOf(BUILD)<0){ const b=document.getElementById('upd'); if(b) b.style.display='block'; } }catch(e){}
+}
+setInterval(checkUpdate, 180000); setTimeout(checkUpdate, 15000);
 load(); setInterval(load, 8000);
 // เสียงเตือนดังซ้ำทุก 4 วินาที จนกว่าพนักงานจะกด "รับออเดอร์"
 setInterval(()=>{ if(data.orders.some(isUnack)){ beep(); try{ navigator.vibrate&&navigator.vibrate(300); }catch(e){} } }, 4000);
