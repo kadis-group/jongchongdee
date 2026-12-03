@@ -193,11 +193,12 @@ async function load(){
     else{
       let fresh=0;
       r.orders.forEach(o=>{ if(!seen.has(o.full)){ o._fresh=true; fresh++; if(o.status==='ใหม่'){} } });
-      if(fresh){ beep(); toast('ออเดอร์ใหม่เข้ามา '+fresh+' รายการ'); }
+      if(fresh){ toast('ออเดอร์ใหม่เข้ามา '+fresh+' รายการ'); }
       r.orders.forEach(o=>seen.add(o.full));
       // เก็บสถานะ _fresh ไว้จนกว่ากดอะไรสักอย่าง
     }
     data = r; showErr(''); render();
+    if(r.orders.some(o=>o.status==='ใหม่')) beep();
   }catch(e){ showErr('เชื่อมต่อไม่ได้ ('+(e&&e.message||e)+') ระบบจะลองใหม่เอง'); }
 }
 async function loadMenu(){ try{ menuData = await run('staffMenuList'); data.ordersOpen = menuData.ordersOpen; render(); }catch(e){ showErr(e.message||String(e)); } }
@@ -227,8 +228,10 @@ function fallbackCopy(t,cb){ const a=document.createElement('textarea'); a.value
 function enableSound(){
   try{ audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)(); audioCtx.resume(); soundOn=true; document.getElementById('soundBox').style.display='none'; beep(); }catch(e){}
 }
+document.addEventListener('click',()=>{ if(!soundOn) enableSound(); },{once:true});
 function beep(){
   if(!soundOn||!audioCtx) return;
+  try{ if(audioCtx.state!=='running') audioCtx.resume(); }catch(e){}
   [0,0.25,0.5].forEach(d=>{
     const o=audioCtx.createOscillator(), g=audioCtx.createGain();
     o.frequency.value=880; o.connect(g); g.connect(audioCtx.destination);
