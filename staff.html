@@ -20,6 +20,10 @@
   nav button:not(.on) .n{background:var(--red-l)}
   main{padding:12px;max-width:760px;margin:0 auto}
   .sound{background:#fff;border:1px dashed var(--red);color:var(--red);padding:10px;border-radius:12px;text-align:center;margin-bottom:10px;cursor:pointer;font-weight:700}
+  .alert{position:sticky;top:0;z-index:5;display:none;width:100%;border:0;border-radius:14px;background:var(--red);color:#fff;font:inherit;font-size:19px;font-weight:800;padding:16px 12px;margin-bottom:12px;cursor:pointer;animation:alertflash 1s ease infinite;box-shadow:0 4px 14px rgba(200,16,46,.4)}
+  .alert small{display:block;font-size:14px;font-weight:600;opacity:.9;margin-top:2px}
+  @keyframes alertflash{50%{background:var(--red-d)}}
+  .btn.ack{font-size:19px;padding:16px;flex:1 1 100%}
   .day{margin:14px 4px 6px;font-weight:700;color:var(--mute);font-size:15px}
   .card{background:#fff;border:1px solid var(--line);border-left:6px solid var(--red);border-radius:14px;padding:12px 14px;margin-bottom:12px}
   .card.new{animation:flash 1.2s ease 3}
@@ -62,6 +66,7 @@
 </header>
 <nav id="tabs"></nav>
 <main>
+  <button id="alertBar" class="alert" onclick="ackAll()"></button>
   <div id="soundBox" class="sound" onclick="enableSound()">🔔 แตะที่นี่เพื่อเปิดเสียงเตือนออเดอร์ใหม่</div>
   <div id="err"></div>
   <div id="view"></div>
@@ -79,6 +84,11 @@ const TABS = [
   {id:'done', label:'จบแล้ววันนี้', st:['รับแล้ว','ยกเลิก']},
   {id:'menu', label:'เปิด-ปิดเมนู', st:[]}
 ];
+let ackSet = new Set(); try{ ackSet = new Set(JSON.parse(localStorage.getItem('ackOrders')||'[]')); }catch(e){}
+function saveAck(){ try{ localStorage.setItem('ackOrders', JSON.stringify([...ackSet].slice(-300))); }catch(e){} }
+const isUnack = o => o.status==='ใหม่' && !ackSet.has(o.full);
+function ackOne(f){ ackSet.add(f); saveAck(); if(!soundOn) enableSound(); render(); }
+function ackAll(){ data.orders.forEach(o=>{ if(isUnack(o)) ackSet.add(o.full); }); saveAck(); if(!soundOn) enableSound(); render(); }
 let tab = 'new', data = {orders:[],today:''}, menuData = null, seen = null, audioCtx = null, soundOn = false, busy = false;
 
 async function run(fn, ...args){
@@ -141,7 +151,8 @@ function lineHtml(l){
 function actions(o){
   const f=o.full;
   switch(o.status){
-    case 'ใหม่': return `<button class="btn" onclick="setSt('${f}','รอจ่าย')">คีย์ POS แล้ว · ส่ง QR แล้ว</button><button class="btn sec" onclick="copyPos('${f}')">คัดลอกรายการ</button><button class="btn gray" onclick="cancelOrder('${f}')">ยกเลิก</button>`;
+    case 'ใหม่': if(!ackSet.has(f)) return `<button class="btn ack" onclick="ackOne('${f}')">✅ รับออเดอร์</button><button class="btn sec" onclick="copyPos('${f}')">คัดลอกรายการ</button><button class="btn gray" onclick="cancelOrder('${f}')">ยกเลิก</button>`;
+      return `<button class="btn" onclick="setSt('${f}','รอจ่าย')">คีย์ POS แล้ว · ส่ง QR แล้ว</button><button class="btn sec" onclick="copyPos('${f}')">คัดลอกรายการ</button><button class="btn gray" onclick="cancelOrder('${f}')">ยกเลิก</button>`;
     case 'รอจ่าย': return `<button class="btn" onclick="setSt('${f}','กำลังทำ')">POS ขึ้นจ่ายแล้ว · เริ่มทำ</button><button class="btn sec" onclick="copyPos('${f}')">คัดลอกรายการ</button><button class="btn gray" onclick="cancelOrder('${f}')">ยกเลิก</button>`;
     case 'กำลังทำ': return `<button class="btn" onclick="setSt('${f}','พร้อมรับ')">ทำเสร็จ · พร้อมรับ</button><button class="btn gray" onclick="setSt('${f}','รอจ่าย')">ย้อนกลับ</button>`;
     case 'พร้อมรับ': return `<button class="btn" onclick="setSt('${f}','รับแล้ว')">ลูกค้ารับแล้ว</button><button class="btn gray" onclick="setSt('${f}','กำลังทำ')">ย้อนกลับ</button>`;
@@ -180,7 +191,12 @@ function renderMenu(){
     ${sec('เครื่องดื่ม','drinks',menuData.drinks)}${sec('ท็อปปิ้ง','tops',menuData.tops)}${sec('ขนมปังปิ้ง','bread',menuData.bread)}</div>`;
 }
 
-function render(){ renderTabs(); if(tab==='menu') renderMenu(); else renderOrders();
+function renderAlert(){
+  const n=data.orders.filter(isUnack).length, b=document.getElementById('alertBar');
+  b.style.display = n?'block':'none';
+  if(n) b.innerHTML = `🔔 มีออเดอร์ใหม่ ${n} รายการ · กดรับออเดอร์<small>${soundOn?'เสียงจะดังจนกว่าจะกดรับ':'แตะปุ่มนี้เพื่อเปิดเสียงและรับออเดอร์'}</small>`;
+}
+function render(){ renderAlert(); renderTabs(); if(tab==='menu') renderMenu(); else renderOrders();
   const b=document.getElementById('openBtn'); b.textContent = data.ordersOpen===false?'ปิดรับออเดอร์อยู่ · แตะเพื่อเปิด':'รับออเดอร์อยู่ · แตะเพื่อปิด'; b.className='pill'+(data.ordersOpen===false?' off':''); }
 
 function setTab(id){ tab=id; if(id==='menu') loadMenu(); render(); }
@@ -198,7 +214,6 @@ async function load(){
       // เก็บสถานะ _fresh ไว้จนกว่ากดอะไรสักอย่าง
     }
     data = r; showErr(''); render();
-    if(r.orders.some(o=>o.status==='ใหม่')) beep();
   }catch(e){ showErr('เชื่อมต่อไม่ได้ ('+(e&&e.message||e)+') ระบบจะลองใหม่เอง'); }
 }
 async function loadMenu(){ try{ menuData = await run('staffMenuList'); data.ordersOpen = menuData.ordersOpen; render(); }catch(e){ showErr(e.message||String(e)); } }
@@ -240,7 +255,11 @@ function beep(){
   });
 }
 
-load(); setInterval(load, 12000);
+load(); setInterval(load, 8000);
+// เสียงเตือนดังซ้ำทุก 3 วินาที จนกว่าพนักงานจะกด "รับออเดอร์"
+setInterval(()=>{ if(data.orders.some(isUnack)){ beep(); try{ navigator.vibrate&&navigator.vibrate(300); }catch(e){} } }, 3000);
+let flashT=false; const baseTitle=document.title;
+setInterval(()=>{ const n=data.orders.filter(isUnack).length; document.title = n ? ((flashT=!flashT)?'🔔 ออเดอร์ใหม่ '+n+' รายการ!':baseTitle) : baseTitle; }, 1000);
 </script>
 </body>
 </html>
