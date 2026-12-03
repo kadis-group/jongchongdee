@@ -24,6 +24,23 @@
   .alert small{display:block;font-size:14px;font-weight:600;opacity:.9;margin-top:2px}
   @keyframes alertflash{50%{background:var(--red-d)}}
   .btn.ack{font-size:19px;padding:16px;flex:1 1 100%}
+  .ov{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+  .sheet{background:#fff;width:100%;max-width:760px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 14px 20px}
+  .sheet h3{margin:0 0 4px;font-size:20px;color:var(--red)}
+  .sheet .hint{color:var(--mute);font-size:14px;margin-bottom:10px}
+  .el{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+  .el.gone{background:#f3f3f3}
+  .el.gone .en{text-decoration:line-through;color:var(--mute)}
+  .en{font-weight:700;font-size:17px}
+  .er{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .step{display:flex;align-items:center;gap:6px}
+  .step button{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:22px;font-weight:700;cursor:pointer}
+  .step b{min-width:28px;text-align:center;font-size:20px}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 12px;font:inherit;font-size:15px;cursor:pointer}
+  .chip.on{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+  .chip.cut{text-decoration:line-through;color:var(--mute);background:#f3f3f3}
+  .chip.del{border-color:var(--red);color:var(--red);font-weight:700;margin-left:auto}
+  .etot{font-size:18px;font-weight:800;margin:6px 0 10px;text-align:right}
   .day{margin:14px 4px 6px;font-weight:700;color:var(--mute);font-size:15px}
   .card{background:#fff;border:1px solid var(--line);border-left:6px solid var(--red);border-radius:14px;padding:12px 14px;margin-bottom:12px}
   .card.new{animation:flash 1.2s ease 3}
@@ -151,8 +168,8 @@ function lineHtml(l){
 function actions(o){
   const f=o.full;
   switch(o.status){
-    case 'ใหม่': if(!ackSet.has(f)) return `<button class="btn ack" onclick="ackOne('${f}')">✅ รับออเดอร์</button><button class="btn sec" onclick="copyPos('${f}')">คัดลอกรายการ</button><button class="btn gray" onclick="cancelOrder('${f}')">ยกเลิก</button>`;
-      return `<button class="btn" onclick="setSt('${f}','รอจ่าย')">คีย์ POS แล้ว · ส่ง QR แล้ว</button><button class="btn sec" onclick="copyPos('${f}')">คัดลอกรายการ</button><button class="btn gray" onclick="cancelOrder('${f}')">ยกเลิก</button>`;
+    case 'ใหม่': if(!ackSet.has(f)) return `<button class="btn ack" onclick="ackOne('${f}')">✅ รับออเดอร์</button><button class="btn sec" onclick="openEdit('${f}')">✏️ แก้ไข (ของหมด)</button><button class="btn sec" onclick="copyPos('${f}')">คัดลอกรายการ</button><button class="btn gray" onclick="cancelOrder('${f}')">ยกเลิก</button>`;
+      return `<button class="btn" onclick="setSt('${f}','รอจ่าย')">คีย์ POS แล้ว · ส่ง QR แล้ว</button><button class="btn sec" onclick="openEdit('${f}')">✏️ แก้ไข</button><button class="btn sec" onclick="copyPos('${f}')">คัดลอกรายการ</button><button class="btn gray" onclick="cancelOrder('${f}')">ยกเลิก</button>`;
     case 'รอจ่าย': return `<button class="btn" onclick="setSt('${f}','กำลังทำ')">POS ขึ้นจ่ายแล้ว · เริ่มทำ</button><button class="btn sec" onclick="copyPos('${f}')">คัดลอกรายการ</button><button class="btn gray" onclick="cancelOrder('${f}')">ยกเลิก</button>`;
     case 'กำลังทำ': return `<button class="btn" onclick="setSt('${f}','พร้อมรับ')">ทำเสร็จ · พร้อมรับ</button><button class="btn gray" onclick="setSt('${f}','รอจ่าย')">ย้อนกลับ</button>`;
     case 'พร้อมรับ': return `<button class="btn" onclick="setSt('${f}','รับแล้ว')">ลูกค้ารับแล้ว</button><button class="btn gray" onclick="setSt('${f}','กำลังทำ')">ย้อนกลับ</button>`;
@@ -240,24 +257,81 @@ function copyPos(full){
 }
 function fallbackCopy(t,cb){ const a=document.createElement('textarea'); a.value=t; document.body.appendChild(a); a.select(); try{document.execCommand('copy');cb()}catch(e){} a.remove(); }
 
-function enableSound(){
-  try{ audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)(); audioCtx.resume(); soundOn=true; document.getElementById('soundBox').style.display='none'; beep(); }catch(e){}
+
+/* ===== แก้ไขออเดอร์ก่อนเริ่มทำ (ของหมด) ===== */
+let ed = null;
+function openEdit(f){
+  const o = data.orders.find(x=>x.full===f); if(!o) return;
+  ed = { full:f, no:o.no, lines:o.lines.map(l=>({ qty:l.qty, max:l.qty, sweet:l.sweet||null, tops:(l.tops||[]).map(t=>t.id), orig:l })) };
+  renderEdit();
 }
+function closeEdit(){ ed=null; const v=document.getElementById('ov'); if(v) v.remove(); }
+function edTotal(){
+  let t=0; ed.lines.forEach(e=>{ if(e.qty<=0) return; const l=e.orig; let u=l.unit||0;
+    (l.tops||[]).forEach(tp=>{ if(!e.tops.includes(tp.id)) u-=tp.price; }); t+=u*e.qty; });
+  return t;
+}
+function edQty(i,d){ const e=ed.lines[i]; e.qty=Math.max(0,Math.min(e.max,e.qty+d)); renderEdit(); }
+function edGone(i){ const e=ed.lines[i]; e.qty = e.qty>0?0:e.max; renderEdit(); }
+function edSweet(i,v){ ed.lines[i].sweet=v; renderEdit(); }
+function edTop(i,id){ const e=ed.lines[i]; e.tops = e.tops.includes(id)? e.tops.filter(x=>x!==id) : e.tops.concat(id); renderEdit(); }
+function renderEdit(){
+  let v=document.getElementById('ov'); if(!v){ v=document.createElement('div'); v.id='ov'; v.className='ov'; document.body.appendChild(v); }
+  const rows = ed.lines.map((e,i)=>{
+    const l=e.orig, gone=e.qty<=0;
+    const sw = (!gone && l.sweet) ? ['25','50'].map(x=>`<button class="chip ${e.sweet===x?'on':''}" onclick="edSweet(${i},'${x}')">${x==='25'?'หวานน้อย 25%':'หวานปกติ'}</button>`).join('') : '';
+    const tp = gone ? '' : (l.tops||[]).map(t=>`<button class="chip ${e.tops.includes(t.id)?'':'cut'}" onclick="edTop(${i},'${t.id}')">${e.tops.includes(t.id)?'+ ':'ไม่เอา '}${esc(t.name)}</button>`).join('');
+    return `<div class="el ${gone?'gone':''}"><div class="en">${esc(l.name)}${l.size?' · '+esc(l.size):''}${l.bag?' · ถุงกระดาษ':''}</div>
+      <div class="er"><div class="step"><button onclick="edQty(${i},-1)">−</button><b>${e.qty}</b><button onclick="edQty(${i},1)">+</button></div>
+      <button class="chip del" onclick="edGone(${i})">${gone?'กู้คืนรายการ':'หมด · ลบรายการ'}</button></div>
+      ${(sw||tp)?`<div class="er">${sw}${tp}</div>`:''}</div>`;
+  }).join('');
+  v.innerHTML = `<div class="sheet"><h3>แก้ไข ${esc(ed.no)}</h3>
+    <div class="hint">ลดจำนวน ลบรายการที่หมด ตัดท็อปปิ้ง หรือปรับความหวานได้ (เพิ่มของไม่ได้) แล้วอย่าลืมแจ้งลูกค้าในแชต LINE ด้วยนะครับ</div>
+    ${rows}<div class="etot">ยอดใหม่ ${edTotal()} บาท</div>
+    <div class="acts"><button class="btn" onclick="saveEdit()">บันทึกการแก้ไข</button><button class="btn gray" onclick="closeEdit()">ปิด</button></div></div>`;
+}
+async function saveEdit(){
+  if(!ed||busy) return;
+  if(!ed.lines.some(e=>e.qty>0)){ toast('ลบทุกรายการไม่ได้ ถ้าทำให้ไม่ได้ให้กดยกเลิกออเดอร์'); return; }
+  busy=true;
+  try{
+    const edits = ed.lines.map(e=>({ qty:e.qty, sweet:e.sweet, tops:e.tops }));
+    const r = await run('staffEditOrder', ed.full, edits);
+    closeEdit(); toast(r.changes&&r.changes.length?'แก้ไขแล้ว: '+r.changes.join(' · '):'ไม่มีอะไรเปลี่ยน');
+    await load();
+  }catch(e){ toast(e.message||String(e)); } finally{ busy=false; }
+}
+
+function enableSound(){
+  try{
+    audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
+    audioCtx.resume();
+    if(!master){ comp=audioCtx.createDynamicsCompressor(); comp.threshold.value=-18; comp.ratio.value=8; master=audioCtx.createGain(); master.gain.value=1; master.connect(comp); comp.connect(audioCtx.destination); }
+    soundOn=true; document.getElementById('soundBox').style.display='none'; beep(); renderAlert();
+  }catch(e){}
+}
+let master=null, comp=null;
+function tone(f,t,d,type,v,f2){
+  const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+  o.type=type; o.frequency.setValueAtTime(f,t); if(f2) o.frequency.exponentialRampToValueAtTime(f2,t+d);
+  g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(v,t+0.015); g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t+d+0.02);
+}
+/* เสียงเตือนออเดอร์ใหม่ (ยาว ~3 วิ): ไซเรนกวาด 2 ครั้ง → ฟาแฟร์ขึ้นสูง → คอร์ดปิดท้าย */
 document.addEventListener('click',()=>{ if(!soundOn) enableSound(); },{once:true});
 function beep(){
-  if(!soundOn||!audioCtx) return;
+  if(!soundOn||!audioCtx||!master) return;
   try{ if(audioCtx.state!=='running') audioCtx.resume(); }catch(e){}
-  [0,0.25,0.5].forEach(d=>{
-    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
-    o.frequency.value=880; o.connect(g); g.connect(audioCtx.destination);
-    const t=audioCtx.currentTime+d; g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.4,t+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t+0.2);
-    o.start(t); o.stop(t+0.22);
-  });
+  const t0=audioCtx.currentTime+0.03;
+  [0,0.5].forEach(d=>{ tone(520,t0+d,0.48,'sawtooth',0.55,1500); tone(1040,t0+d,0.48,'square',0.18,3000); });
+  [784,988,1175,1568,1175,1568].forEach((f,i)=>{ const t=t0+1.05+i*0.15; tone(f,t,0.2,'square',0.5); tone(f*2,t,0.2,'triangle',0.35); });
+  [1047,1319,1568,2093].forEach(f=>{ tone(f,t0+2.0,0.9,'square',0.28); tone(f/2,t0+2.0,0.9,'triangle',0.4); });
 }
 
 load(); setInterval(load, 8000);
-// เสียงเตือนดังซ้ำทุก 3 วินาที จนกว่าพนักงานจะกด "รับออเดอร์"
-setInterval(()=>{ if(data.orders.some(isUnack)){ beep(); try{ navigator.vibrate&&navigator.vibrate(300); }catch(e){} } }, 3000);
+// เสียงเตือนดังซ้ำทุก 4 วินาที จนกว่าพนักงานจะกด "รับออเดอร์"
+setInterval(()=>{ if(data.orders.some(isUnack)){ beep(); try{ navigator.vibrate&&navigator.vibrate(300); }catch(e){} } }, 4000);
 let flashT=false; const baseTitle=document.title;
 setInterval(()=>{ const n=data.orders.filter(isUnack).length; document.title = n ? ((flashT=!flashT)?'🔔 ออเดอร์ใหม่ '+n+' รายการ!':baseTitle) : baseTitle; }, 1000);
 </script>
