@@ -197,7 +197,6 @@ const toMin = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return m ? +
 const pad = n => (n < 10 ? '0' : '') + n;
 const fmtMin = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
 const nowMs = () => Date.now() + skew;
-const inWin = () => { const n = bkk(nowMs()).min; return n >= cfg.prefs.orderFrom && n <= cfg.prefs.orderTo; };
 function bkk(ms) { const d = new Date(ms + 7 * 3600e3); return { ds: d.toISOString().slice(0, 10), min: d.getUTCHours() * 60 + d.getUTCMinutes() }; }
 function addDays(ds, n) { const d = new Date(ds + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 function dowOf(ds) { return new Date(ds + 'T00:00:00Z').getUTCDay(); }
@@ -212,14 +211,25 @@ function hoursFor(ds) {
   let pick = null;
   cfg.hours.forEach(r => { if (r.from <= ds) pick = r; });
   if (!pick) return null;
-  const we = dowOf(ds) === 0 || dowOf(ds) === 6;
-  const o = toMin(we ? pick.weOpen : pick.wdOpen), c = toMin(we ? pick.weClose : pick.wdClose);
+  let d;
+  if (pick.days) d = pick.days[dowOf(ds)];
+  else { const we = dowOf(ds) === 0 || dowOf(ds) === 6; d = we ? [pick.weOpen, pick.weClose] : [pick.wdOpen, pick.wdClose]; }
+  if (!d) return null;
+  const o = toMin(d[0]), c = toMin(d[1]);
   return (isNaN(o) || isNaN(c) || c <= o) ? null : { open: o, close: c };
 }
+/* ร้านเปิดอยู่ตอนนี้ไหม / เปิดครั้งถัดไปเมื่อไร (สั่งได้ตลอด แต่พนักงานกดรับเมื่อร้านเปิด) */
+function shopOpenNow() { const np = bkk(nowMs()), h = hoursFor(np.ds); return !!h && np.min >= h.open && np.min < h.close; }
+function nextOpen() {
+  const np = bkk(nowMs());
+  for (let i = 0; i < 8; i++) { const ds = addDays(np.ds, i), h = hoursFor(ds); if (h && (i > 0 || np.min < h.open)) return { ds, open: h.open }; }
+  return null;
+}
+const nextOpenText = () => { const n = nextOpen(); return n ? `${dayLabel(n.ds)} ${fmtMin(n.open)} น.` : 'เวลาเปิดร้าน'; };
 function slotsFor(ds) {
   const h = hoursFor(ds); if (!h) return [];
   const p = cfg.prefs, np = bkk(nowMs());
-  let start = h.open;
+  let start = h.open + (p.openBuf || 0);
   const end = h.close - p.lastBefore;
   if (ds === np.ds) start = Math.max(start, Math.ceil((np.min + p.prep) / p.step) * p.step);
   const out = [];
@@ -298,7 +308,8 @@ async function boot() {
       if (!same) { if (!painted) cat = ''; render(); }
     }
     pruneLast();
-    const closedMsg = !cfg.ordersOpen ? 'ตอนนี้ร้านหยุดรับออเดอร์ออนไลน์ชั่วคราว ขออภัยด้วยนะคะ<br>ขอบคุณค่ะ' : (!inWin() ? `ตอนนี้ร้านปิดรับออเดอร์ออนไลน์แล้วค่ะ<br>รับออเดอร์ทุกวัน ${fmtMin(cfg.prefs.orderFrom)}–${fmtMin(cfg.prefs.orderTo)} น.<br>กลับมาสั่งใหม่ในเวลานี้ได้เลยนะคะ<br>ขอบคุณค่ะ` : '');
+    const closedMsg = !cfg.ordersOpen ? 'ตอนนี้ร้านหยุดรับออเดอร์ออนไลน์ชั่วคราว ขออภัยด้วยนะคะ<br>ขอบคุณค่ะ' : '';
+    if (!closedMsg && !shopOpenNow()) alertBox(`<h3 style="color:var(--red)">ตอนนี้ร้านปิดอยู่</h3><p style="font-size:17px;line-height:1.6;margin:10px 0 18px">สั่งล่วงหน้าไว้ได้เลยนะคะ<br>พนักงานจะกดรับออเดอร์และส่ง QR จ่ายเงินให้<br>เมื่อร้านเปิด <b>${nextOpenText()}</b><br>ขอบคุณค่ะ</p><button class="btn" id="mok">รับทราบ</button>`, () => closeModal(), { center: true });
     if (closedMsg) alertBox(`<h3 style="color:var(--red)">ร้านปิดรับออเดอร์ออนไลน์</h3><p style="font-size:17px;line-height:1.6;margin:10px 0 18px">${closedMsg}</p><button class="btn" id="mok">รับทราบ</button>`, () => closeModal(), { center: true });
   } catch (e) {
     $('#app').innerHTML = '<div class="loading">เปิดหน้าสั่งไม่สำเร็จ กรุณาลองใหม่อีกครั้ง หรือทักแชตร้านได้เลย<br><br><button class="btn ghost" onclick="location.reload()">ลองใหม่</button></div>';
@@ -346,7 +357,7 @@ function renderPickup() {
   $('#app').innerHTML = `
     <div class="hero"><small>สั่งล่วงหน้า · รับที่ร้าน</small><h1>${esc(cfg.shop)}</h1></div>
     ${loadLast().filter(lo => lo.pickupDate >= np.ds).map((lo, i) => `<div class="lastrow">${lo.cx ? `<div class="banner cxtxt">ออเดอร์ <b>${esc(lo.no)}</b> ถูกร้านยกเลิก · ทักแชตร้านได้เลยนะคะ</div>` : `<button class="banner lastbtn" data-last="${i}">ดูสถานะออเดอร์ <b>${esc(lo.no)}</b> · รับ ${dayLabel(lo.pickupDate)} ${esc(lo.pickupTime)} น. ›</button>`}<button class="xdis" data-dismiss="${esc(lo.full)}" aria-label="ปิดป้ายนี้">✕</button></div>`).join('')}
-    ${cfg.ordersOpen ? (inWin() ? '' : `<div class="banner">ตอนนี้ร้านปิดรับออเดอร์ออนไลน์ รับออเดอร์ ${fmtMin(cfg.prefs.orderFrom)}–${fmtMin(cfg.prefs.orderTo)} น. ค่ะ</div>`) : '<div class="banner">ตอนนี้ร้านหยุดรับออเดอร์ออนไลน์ชั่วคราว ขออภัยด้วยนะคะ</div>'}
+    ${cfg.ordersOpen ? (shopOpenNow() ? '' : `<div class="banner">ตอนนี้ร้านปิดอยู่ สั่งล่วงหน้าได้เลยนะคะ พนักงานจะกดรับออเดอร์เมื่อร้านเปิด ${nextOpenText()}</div>`) : '<div class="banner">ตอนนี้ร้านหยุดรับออเดอร์ออนไลน์ชั่วคราว ขออภัยด้วยนะคะ</div>'}
     <div class="sec">
       <h2>1. เลือกวันที่จะมารับ</h2>
       <p class="sub">สั่งล่วงหน้าได้ถึงพรุ่งนี้ ถ้าต้องการสั่งสำหรับงานหรือประชุม กรุณาติดต่อร้านโดยตรงนะคะ</p>
@@ -369,7 +380,7 @@ function renderPickup() {
   window.scrollTo(0, keepY);
   const syncGo = () => {
     const g = $('#goMenu'); if (!g) return;
-    g.disabled = !(pickup.time && cfg.ordersOpen && inWin());
+    g.disabled = !(pickup.time && cfg.ordersOpen);
     g.textContent = pickup.time ? `ดูเมนู · รับ ${dayLabel(pickup.date)} ${pickup.time} น.` : 'เลือกเวลารับก่อน';
   };
   syncGo();
@@ -650,7 +661,8 @@ function renderDone() {
 
 function paintStatus(o) {
   const box = $('#stbox'); if (!box) return;
-  const t = lastStatus ? (STATUS_TXT[lastStatus] || STATUS_TXT['ใหม่']) : ['กำลังเช็กสถานะล่าสุด…', 'รอสักครู่นะคะ'];
+  let t = lastStatus ? (STATUS_TXT[lastStatus] || STATUS_TXT['ใหม่']) : ['กำลังเช็กสถานะล่าสุด…', 'รอสักครู่นะคะ'];
+  if (lastStatus === 'ใหม่' && !shopOpenNow()) t = ['ร้านได้รับออเดอร์แล้ว', `ตอนนี้ร้านปิดอยู่ พนักงานจะกดรับและส่ง QR จ่ายเงินให้เมื่อร้านเปิด ${nextOpenText()}`];
   const idx = STEPS.indexOf(lastStatus);
   box.innerHTML = `<div class="stbox ${lastStatus === 'พร้อมรับ' ? 'ready' : ''}"><h3>${esc(t[0])}</h3><p>${esc(t[1])}</p>${idx >= 0 ? `<div class="prog">${STEPS.map((x, i) => `<i class="${i <= idx ? 'on' : ''}"></i>`).join('')}</div>` : ''}</div>`;
 }
