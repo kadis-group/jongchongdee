@@ -330,7 +330,7 @@ function beep(){
   [1047,1319,1568,2093].forEach(f=>{ tone(f,t0+2.0,0.9,'square',0.28); tone(f/2,t0+2.0,0.9,'triangle',0.4); });
 }
 
-const BUILD = 'b20261217-hours';
+const BUILD = 'b20261217-ring';
 // เช็กทุก 3 นาทีว่ามีหน้าพนักงานเวอร์ชันใหม่ไหม (กันเครื่องร้านค้างหน้าเก่า)
 async function checkUpdate(){
   try{ const t = await (await fetch(location.pathname+'?v='+Date.now(), {cache:'no-store'})).text();
@@ -341,10 +341,12 @@ load(); setInterval(load, 8000);
 // เสียงเตือนดังซ้ำทุก 4 วินาที จนกว่าพนักงานจะกด "รับออเดอร์"
 // เวลาเปิดร้าน (จากแท็บ "เวลาเปิดร้าน") — เสียงเตือนดังเฉพาะตอนร้านเปิด ออเดอร์ที่สั่งตอนร้านปิดจะเริ่มเตือนเมื่อถึงเวลาเปิด
 var shopHours = null;
-async function loadHours(){ try{ const c = await (await fetch(API_URL+'?action=config')).json(); if(c && c.hours) shopHours = c.hours; }catch(e){} }
+async function loadHours(){ try{ const c = await (await fetch(API_URL+'?action=config')).json(); if(c && c.hours){ shopHours = c.hours; ringUntil = c.ringUntil || ''; } }catch(e){} }
+var ringUntil = '';
 loadHours(); setInterval(loadHours, 600000);
 function shopOpenNow(){
   if(!shopHours || !shopHours.length) return true;   // ยังโหลดเวลาไม่ได้ → เตือนไว้ก่อน ไม่ให้พลาดออเดอร์
+  if(ringUntil && new Date(Date.now()+7*3600e3).toISOString().slice(0,10) <= ringUntil) return true;   // โหมดทดสอบจากแท็บตั้งค่าร้าน
   const d = new Date(Date.now() + 7*3600e3), ds = d.toISOString().slice(0,10), min = d.getUTCHours()*60 + d.getUTCMinutes(), dow = d.getUTCDay();
   let pick = null; shopHours.forEach(r => { if(r.from <= ds) pick = r; });
   const h = pick && pick.days ? pick.days[dow] : (pick ? ((dow===0||dow===6)?[pick.weOpen,pick.weClose]:[pick.wdOpen,pick.wdClose]) : null);
