@@ -239,7 +239,13 @@ function slotsFor(ds) {
 const drinkOf = id => cfg.drinks.find(d => d.id === id);
 const topOf = id => cfg.tops.find(t => t.id === id);
 const breadOf = id => cfg.bread.find(b => b.id === id);
-const topOk = t => toMin(t.from) <= toMin(pickup.time);
+/* เวลาเริ่มขายท็อปปิ้ง: "10:20" ตายตัว หรือ "เปิด+90" = 90 นาทีหลังร้านเปิดของวันที่รับ */
+function topStart(t, ds) {
+  const r = /เปิด\s*\+\s*(\d+)/.exec(String(t.from || ''));
+  if (r) { const h = hoursFor(ds); return h ? h.open + Number(r[1]) : Infinity; }
+  const n = toMin(t.from); return isNaN(n) ? 0 : n;
+}
+const topOk = t => topStart(t, pickup.date) <= toMin(pickup.time);
 const TOP_MAX = 3;   // ท็อปปิ้งแต่ละอย่างเพิ่มได้สูงสุด 3 ตัก
 const topGroups = ids => { const m = []; (ids || []).forEach(id => { const g = m.find(x => x.id === id); if (g) g.n++; else m.push({ id, n: 1 }); }); return m; };
 function unitPrice(l) {
@@ -472,7 +478,7 @@ function openItem(id, editIdx) {
       <div class="lbl">ท็อปปิ้ง<span>เลือกได้หลายอย่าง · เพิ่มได้สูงสุด ${TOP_MAX} ตัก</span></div>
       <div class="tops">${cfg.tops.map(t => { const ok = topOk(t), n = st.tops.filter(x => x === t.id).length, on = n > 0; return `<div class="toprow">
         <button class="top ${on ? 'on' : ''} ${ok ? '' : 'dis'}" data-top="${t.id}" ${ok ? '' : 'disabled'}>
-          <span class="ck">${on ? '✓' : ''}</span><span class="t">${esc(t.name)}${ok ? '' : `<br><small>เริ่มขาย ${esc(t.from)} น. (เวลารับที่เลือกยังไม่ถึง)</small>`}</span><span>+${t.price * (n || 1)}฿</span>
+          <span class="ck">${on ? '✓' : ''}</span><span class="t">${esc(t.name)}${ok ? '' : `<br><small>เริ่มขาย ${isFinite(topStart(t, pickup.date)) ? fmtMin(topStart(t, pickup.date)) : '-'} น. (เวลารับที่เลือกยังไม่ถึง)</small>`}</span><span>+${t.price * (n || 1)}฿</span>
         </button>${on ? `<div class="tstep"><button data-tminus="${t.id}" aria-label="ลด">−</button><b>${n}</b><button data-tplus="${t.id}" aria-label="เพิ่ม" ${n >= TOP_MAX ? 'disabled' : ''}>+</button></div>` : ''}</div>`; }).join('')}</div>
       <div class="qty"><button data-q="-1" aria-label="ลด">−</button><b>${st.qty}</b><button data-q="1" aria-label="เพิ่ม">+</button></div>
       <button class="btn" id="save">${editing ? 'บันทึกการแก้ไข' : 'ใส่ตะกร้า'} · ${price * st.qty} บาท</button>
