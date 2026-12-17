@@ -39,6 +39,11 @@
   .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 12px;font:inherit;font-size:15px;cursor:pointer}
   .chip.on{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
   .chip.cut{text-decoration:line-through;color:var(--mute);background:#f3f3f3}
+  .tchip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--red);border-radius:999px;padding:3px 4px 3px 12px;font-size:15px;background:#fff}
+  .tchip.cut{border-color:var(--line);background:#f3f3f3;color:var(--mute)}
+  .tchip.cut>span{text-decoration:line-through}
+  .tchip button{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:20px;font-weight:700;cursor:pointer}
+  .tchip button:disabled{opacity:.3}
   .chip.del{border-color:var(--red);color:var(--red);font-weight:700;margin-left:auto}
   .etot{font-size:18px;font-weight:800;margin:6px 0 10px;text-align:right}
   .day{margin:14px 4px 6px;font-weight:700;color:var(--mute);font-size:15px}
@@ -263,32 +268,32 @@ function fallbackCopy(t,cb){ const a=document.createElement('textarea'); a.value
 let ed = null;
 function openEdit(f){
   const o = data.orders.find(x=>x.full===f); if(!o) return;
-  ed = { full:f, no:o.no, lines:o.lines.map(l=>({ qty:l.qty, max:l.qty, sweet:l.sweet||null, tops:(l.tops||[]).map(t=>t.id), orig:l })) };
+  ed = { full:f, no:o.no, lines:o.lines.map(l=>({ qty:l.qty, max:l.qty, sweet:l.sweet||null, tq:Object.fromEntries((l.tops||[]).map(t=>[t.id,t.qty||1])), orig:l })) };
   renderEdit();
 }
 function closeEdit(){ ed=null; const v=document.getElementById('ov'); if(v) v.remove(); }
 function edTotal(){
   let t=0; ed.lines.forEach(e=>{ if(e.qty<=0) return; const l=e.orig; let u=l.unit||0;
-    (l.tops||[]).forEach(tp=>{ if(!e.tops.includes(tp.id)) u-=tp.price*(tp.qty||1); }); t+=u*e.qty; });
+    (l.tops||[]).forEach(tp=>{ u-=tp.price*((tp.qty||1)-e.tq[tp.id]); }); t+=u*e.qty; });
   return t;
 }
 function edQty(i,d){ const e=ed.lines[i]; e.qty=Math.max(0,Math.min(e.max,e.qty+d)); renderEdit(); }
 function edGone(i){ const e=ed.lines[i]; e.qty = e.qty>0?0:e.max; renderEdit(); }
 function edSweet(i,v){ ed.lines[i].sweet=v; renderEdit(); }
-function edTop(i,id){ const e=ed.lines[i]; e.tops = e.tops.includes(id)? e.tops.filter(x=>x!==id) : e.tops.concat(id); renderEdit(); }
+function edTop(i,id,d){ const e=ed.lines[i], tp=(e.orig.tops||[]).find(t=>t.id===id), max=(tp&&tp.qty)||1; e.tq[id]=Math.max(0,Math.min(max,e.tq[id]+d)); renderEdit(); }
 function renderEdit(){
   let v=document.getElementById('ov'); if(!v){ v=document.createElement('div'); v.id='ov'; v.className='ov'; document.body.appendChild(v); }
   const rows = ed.lines.map((e,i)=>{
     const l=e.orig, gone=e.qty<=0;
     const sw = (!gone && l.sweet) ? ['25','50'].map(x=>`<button class="chip ${e.sweet===x?'on':''}" onclick="edSweet(${i},'${x}')">${x==='25'?'หวานน้อย 25%':'หวานปกติ'}</button>`).join('') : '';
-    const tp = gone ? '' : (l.tops||[]).map(t=>`<button class="chip ${e.tops.includes(t.id)?'':'cut'}" onclick="edTop(${i},'${t.id}')">${e.tops.includes(t.id)?'+ ':'ไม่เอา '}${esc(t.name)}${(t.qty||1)>1?' ×'+t.qty:''}</button>`).join('');
+    const tp = gone ? '' : (l.tops||[]).map(t=>{ const n=e.tq[t.id], max=t.qty||1; return `<span class="tchip ${n?'':'cut'}"><span>${n?'+ ':'ไม่เอา '}${esc(t.name)}${n>1?' ×'+n:''}${n<max&&n>0?` <small>(เดิม ×${max})</small>`:''}</span><button onclick="edTop(${i},'${t.id}',-1)" ${n?'':'disabled'}>−</button><button onclick="edTop(${i},'${t.id}',1)" ${n>=max?'disabled':''}>+</button></span>`; }).join('');
     return `<div class="el ${gone?'gone':''}"><div class="en">${esc(l.name)}${l.size?' · '+esc(l.size):''}${l.bag?' · ถุงกระดาษ':''}</div>
       <div class="er"><div class="step"><button onclick="edQty(${i},-1)">−</button><b>${e.qty}</b><button onclick="edQty(${i},1)">+</button></div>
       <button class="chip del" onclick="edGone(${i})">${gone?'กู้คืนรายการ':'หมด · ลบรายการ'}</button></div>
       ${(sw||tp)?`<div class="er">${sw}${tp}</div>`:''}</div>`;
   }).join('');
   v.innerHTML = `<div class="sheet"><h3>แก้ไข ${esc(ed.no)}</h3>
-    <div class="hint">ลดจำนวน ลบรายการที่หมด ตัดท็อปปิ้ง หรือปรับความหวานได้ (เพิ่มของไม่ได้) แล้วอย่าลืมแจ้งลูกค้าในแชต LINE ด้วยนะครับ</div>
+    <div class="hint">ลดจำนวน ลบรายการที่หมด ลดหรือตัดท็อปปิ้ง (กด − ทีละตัก) หรือปรับความหวานได้ (เพิ่มของไม่ได้) แล้วอย่าลืมแจ้งลูกค้าในแชต LINE ด้วยนะครับ</div>
     ${rows}<div class="etot">ยอดใหม่ ${edTotal()} บาท</div>
     <div class="acts"><button class="btn" onclick="saveEdit()">บันทึกการแก้ไข</button><button class="btn gray" onclick="closeEdit()">ปิด</button></div></div>`;
 }
@@ -297,7 +302,7 @@ async function saveEdit(){
   if(!ed.lines.some(e=>e.qty>0)){ toast('ลบทุกรายการไม่ได้ ถ้าทำให้ไม่ได้ให้กดยกเลิกออเดอร์'); return; }
   busy=true;
   try{
-    const edits = ed.lines.map(e=>({ qty:e.qty, sweet:e.sweet, tops:e.tops }));
+    const edits = ed.lines.map(e=>({ qty:e.qty, sweet:e.sweet, topQty:e.tq, tops:Object.keys(e.tq).filter(k=>e.tq[k]>0) }));
     const r = await run('staffEditOrder', ed.full, edits);
     closeEdit(); toast(r.changes&&r.changes.length?'แก้ไขแล้ว: '+r.changes.join(' · '):'ไม่มีอะไรเปลี่ยน');
     await load();
@@ -330,7 +335,7 @@ function beep(){
   [1047,1319,1568,2093].forEach(f=>{ tone(f,t0+2.0,0.9,'square',0.28); tone(f/2,t0+2.0,0.9,'triangle',0.4); });
 }
 
-const BUILD = 'b20261217-ring';
+const BUILD = 'b20261217-topqty';
 // เช็กทุก 3 นาทีว่ามีหน้าพนักงานเวอร์ชันใหม่ไหม (กันเครื่องร้านค้างหน้าเก่า)
 async function checkUpdate(){
   try{ const t = await (await fetch(location.pathname+'?v='+Date.now(), {cache:'no-store'})).text();
