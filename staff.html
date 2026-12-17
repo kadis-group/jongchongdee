@@ -212,7 +212,7 @@ function renderMenu(){
 function renderAlert(){
   const n=data.orders.filter(isUnack).length, b=document.getElementById('alertBar');
   b.style.display = n?'block':'none';
-  if(n) b.innerHTML = `🔔 มีออเดอร์ใหม่ ${n} รายการ · กดรับออเดอร์<small>${soundOn?'เสียงจะดังจนกว่าจะกดรับ':'แตะปุ่มนี้เพื่อเปิดเสียงและรับออเดอร์'}</small>`;
+  if(n) b.innerHTML = `🔔 มีออเดอร์ใหม่ ${n} รายการ · กดรับออเดอร์<small>${!shopOpenNow()?'ตอนนี้ร้านปิดอยู่ เสียงเตือนจะดังเมื่อถึงเวลาเปิดร้าน':(soundOn?'เสียงจะดังจนกว่าจะกดรับ':'แตะปุ่มนี้เพื่อเปิดเสียงและรับออเดอร์')}</small>`;
 }
 function render(){ renderAlert(); renderTabs(); if(tab==='menu') renderMenu(); else renderOrders();
   const b=document.getElementById('openBtn'); b.textContent = data.ordersOpen===false?'ปิดรับออเดอร์อยู่ · แตะเพื่อเปิด':'รับออเดอร์อยู่ · แตะเพื่อปิด'; b.className='pill'+(data.ordersOpen===false?' off':''); }
@@ -330,7 +330,7 @@ function beep(){
   [1047,1319,1568,2093].forEach(f=>{ tone(f,t0+2.0,0.9,'square',0.28); tone(f/2,t0+2.0,0.9,'triangle',0.4); });
 }
 
-const BUILD = 'b20261203-2130';
+const BUILD = 'b20261217-hours';
 // เช็กทุก 3 นาทีว่ามีหน้าพนักงานเวอร์ชันใหม่ไหม (กันเครื่องร้านค้างหน้าเก่า)
 async function checkUpdate(){
   try{ const t = await (await fetch(location.pathname+'?v='+Date.now(), {cache:'no-store'})).text();
@@ -339,7 +339,21 @@ async function checkUpdate(){
 setInterval(checkUpdate, 180000); setTimeout(checkUpdate, 15000);
 load(); setInterval(load, 8000);
 // เสียงเตือนดังซ้ำทุก 4 วินาที จนกว่าพนักงานจะกด "รับออเดอร์"
-setInterval(()=>{ if(data.orders.some(isUnack)){ beep(); try{ navigator.vibrate&&navigator.vibrate(300); }catch(e){} } }, 4000);
+// เวลาเปิดร้าน (จากแท็บ "เวลาเปิดร้าน") — เสียงเตือนดังเฉพาะตอนร้านเปิด ออเดอร์ที่สั่งตอนร้านปิดจะเริ่มเตือนเมื่อถึงเวลาเปิด
+var shopHours = null;
+async function loadHours(){ try{ const c = await (await fetch(API_URL+'?action=config')).json(); if(c && c.hours) shopHours = c.hours; }catch(e){} }
+loadHours(); setInterval(loadHours, 600000);
+function shopOpenNow(){
+  if(!shopHours || !shopHours.length) return true;   // ยังโหลดเวลาไม่ได้ → เตือนไว้ก่อน ไม่ให้พลาดออเดอร์
+  const d = new Date(Date.now() + 7*3600e3), ds = d.toISOString().slice(0,10), min = d.getUTCHours()*60 + d.getUTCMinutes(), dow = d.getUTCDay();
+  let pick = null; shopHours.forEach(r => { if(r.from <= ds) pick = r; });
+  const h = pick && pick.days ? pick.days[dow] : (pick ? ((dow===0||dow===6)?[pick.weOpen,pick.weClose]:[pick.wdOpen,pick.wdClose]) : null);
+  if(!h) return false;
+  const tm = s => { const m=/^(\d{1,2}):(\d{2})$/.exec(s||''); return m ? +m[1]*60 + +m[2] : NaN; };
+  const o = tm(h[0]), c = tm(h[1]);
+  return !isNaN(o) && !isNaN(c) && min >= o && min < c;
+}
+setInterval(()=>{ renderAlert(); if(data.orders.some(isUnack) && shopOpenNow()){ beep(); try{ navigator.vibrate&&navigator.vibrate(300); }catch(e){} } }, 4000);
 let flashT=false; const baseTitle=document.title;
 setInterval(()=>{ const n=data.orders.filter(isUnack).length; document.title = n ? ((flashT=!flashT)?'🔔 ออเดอร์ใหม่ '+n+' รายการ!':baseTitle) : baseTitle; }, 1000);
 </script>
