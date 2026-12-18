@@ -262,7 +262,7 @@ function unitPrice(l) {
   const d = drinkOf(l.id); if (!d) return 0;
   return (d.sizes[l.size] || 0) + (l.tops || []).reduce((s, id) => s + (topOf(id) ? topOf(id).price : 0), 0);
 }
-const bagSizes = d => d.grp === 'B' ? (d.sizes.L ? ['L'] : []) : ['M', 'L'].filter(x => d.sizes[x]);
+const bagSizes = d => ['M', 'L'].filter(x => d.sizes[x]);   // ถุงกระดาษ: ทุกเมนูไซส์ M, L
 const lineKey = l => [l.k, l.id, l.size || '', l.bag ? 'bag' : '', l.sweet || '', (l.tops || []).slice().sort().join(',')].join('|');
 const cartCount = () => cart.reduce((s, l) => s + l.qty, 0);
 const cartTotal = () => cart.reduce((s, l) => s + unitPrice(l) * l.qty, 0);
