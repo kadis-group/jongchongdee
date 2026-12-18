@@ -400,6 +400,7 @@ function renderPickup() {
     g.textContent = pickup.time ? `ดูเมนู · รับ ${dayLabel(pickup.date)} ${pickup.time} น.` : 'เลือกเวลารับก่อน';
   };
   syncGo();
+  slotSig = slotSigNow();
   $('#app').onclick = e => {
     const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.day) { pickup.date = t.dataset.day; pickup.time = ''; renderPickup(); }
@@ -413,6 +414,30 @@ function renderPickup() {
     else if (t.dataset.last !== undefined) { const arr = loadLast().filter(lo => lo.pickupDate >= bkk(nowMs()).ds); lastOrder = arr[+t.dataset.last]; lastStatus = (lastOrder && lastOrder.st) || ''; view = 'done'; render(); }
   };
 }
+
+/* เปิดหน้าทิ้งไว้: เวลารับที่ผ่านไปแล้วต้องหายไปเอง และถ้าเวลาที่เลือกไว้เลยไปแล้ว ให้เลือกใหม่ */
+let slotSig = '';
+function slotSigNow() {
+  if (!cfg) return '';
+  const np = bkk(nowMs()); let s = np.ds + '|' + shopOpenNow() + '|';
+  for (let i = 0; i <= cfg.prefs.advance; i++) { const ds = addDays(np.ds, i), sl = slotsFor(ds); s += ds + ':' + (sl[0] || '') + ',' + sl.length + ';'; }
+  return s;
+}
+const pickupExpired = () => !!(cfg && pickup.time && !slotsFor(pickup.date).includes(toMin(pickup.time)));
+function timeExpired() {
+  keepFields();
+  const old = pickup.time ? `${dayLabel(pickup.date)} ${pickup.time} น.` : '';
+  pickup.time = ''; view = 'pickup'; render(); window.scrollTo(0, 0);
+  alertBox(`<h3>เวลารับที่เลือกไว้ผ่านไปแล้ว</h3><p class="sub">${old ? 'เวลารับ ' + esc(old) + ' ' : ''}ไม่ทันเตรียมแล้วค่ะ รบกวนเลือกเวลารับใหม่อีกครั้งนะคะ ของในตะกร้ายังอยู่ครบค่ะ</p><button class="btn" id="mok">เลือกเวลาใหม่</button>`, () => closeModal());
+}
+function checkSlots() {
+  if (!cfg || document.hidden || submitting) return;
+  if (view === 'pickup') { if (slotSigNow() !== slotSig) renderPickup(); return; }
+  if (view === 'menu' && pickupExpired()) timeExpired();
+}
+setInterval(checkSlots, 20000);
+document.addEventListener('visibilitychange', checkSlots);
+window.addEventListener('focus', checkSlots);
 
 function enterMenu() {
   // ตรวจรายการในตะกร้ากับเวลารับที่เลือก (เช่น เปลี่ยนไปรับก่อน 08:00 ไข่มุกจะยังไม่พร้อม)
@@ -567,6 +592,7 @@ async function submit() {
     nm.addEventListener('input', () => nm.classList.remove('bad'), { once: true });
     return;
   }
+  if (pickupExpired()) { closeModal(); timeExpired(); return; }
   submitting = true;
   // แสดงหน้ายืนยันทันที (ไม่ต้องรอระบบร้าน) แล้วค่อยใส่เลขออเดอร์เมื่อร้านรับเรียบร้อย
   lastOrder = { pending: true, no: '', pickupDate: pickup.date, pickupTime: pickup.time, total: cartTotal(),
