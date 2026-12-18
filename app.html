@@ -58,7 +58,8 @@
   .plus{flex:0 0 auto;width:34px;height:34px;border-radius:50%;background:var(--red-l);color:var(--red);display:grid;place-items:center;font-size:22px;font-weight:700}
   .qbadge{background:var(--red);color:#fff;border-radius:999px;padding:0 8px;font-size:13px;font-weight:700;margin-left:6px}
   /* ตะกร้า */
-  .cartbar{position:fixed;left:0;right:0;bottom:0;z-index:9;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(#fff0,#fff 30%)}
+  .cartbar{position:fixed;left:0;right:0;bottom:0;z-index:9;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);box-shadow:0 -4px 14px rgba(0,0,0,.06)}
+  .cbspace{height:calc(80px + env(safe-area-inset-bottom))}
   .cartbar .btn{display:flex;justify-content:space-between;align-items:center;max-width:520px;margin:0 auto;box-shadow:0 6px 18px rgba(200,16,46,.3)}
   /* sheet */
   .veil{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
@@ -386,7 +387,7 @@ function renderPickup() {
       <div class="tgrid" id="tgrid">${slots.map(t => `<button class="chip ${pickup.time === fmtMin(t) ? 'on' : ''}" data-time="${fmtMin(t)}">${fmtMin(t)}</button>`).join('')}</div>
     </div>` : '<div class="banner">ไม่มีเวลารับว่างในวันนี้</div>'}
     <div class="cartbar"><button class="btn" id="goMenu" style="display:block;max-width:520px;margin:0 auto"></button></div>
-    <div style="height:90px"></div>`;
+    <div class="cbspace"></div>`;
   const row = $('#daychips');
   if (row) {
     row.scrollLeft = keepX;
@@ -477,7 +478,7 @@ function renderMenu() {
         <span class="nm"><b>${esc(r.name)}</b>${r.rec ? '<span class="rec">แนะนำ</span>' : ''}${q ? `<span class="qbadge">${q}</span>` : ''}<br><span class="pr">${esc(r.pr)}</span></span>
         <span class="plus">+</span>
       </button>`; }).join('')}</div>
-    ${cart.length ? `<div class="cartbar"><button class="btn" id="openCart"><span>ตะกร้า · ${cartCount()} ชิ้น</span><span>${cartTotal()} บาท</span></button></div>` : ''}`;
+    ${cart.length ? `<div class="cartbar"><button class="btn" id="openCart"><span>ตะกร้า · ${cartCount()} ชิ้น</span><span>${cartTotal()} บาท</span></button></div><div class="cbspace"></div>` : ''}`;
   $('#app').onclick = e => {
     const t = e.target.closest('button'); if (!t) return;
     if (t.id === 'chg') return changePickup();
