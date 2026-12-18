@@ -249,7 +249,22 @@ async function load(){
     data = r; if(errKind==='net') showErr(''); render();
   }catch(e){ showErr('เชื่อมต่อไม่ได้ ('+(e&&e.message||e)+') ระบบจะลองใหม่เอง','net'); }
 }
-async function loadMenu(){ try{ menuData = await run('staffMenuList'); data.ordersOpen = menuData.ordersOpen; render(); }catch(e){ showErr(e.message||String(e)); } }
+/* หน้าเมนู: โชว์ข้อมูลที่จำไว้ในเครื่องทันที แล้วค่อยอัปเดตเบื้องหลัง */
+try{ const mc = JSON.parse(localStorage.getItem('jcd_staff_menu')||'null'); if(mc && mc.drinks) menuData = mc; }catch(e){}
+let menuLoading = false;
+async function loadMenu(){
+  if(menuLoading || inflight) return; menuLoading = true;
+  const s0 = wDone;
+  try{
+    const r = await run('staffMenuList');
+    if(inflight || wDone!==s0) return;   // มีการกดเปิด/ปิดระหว่างโหลด ใช้ข้อมูลบนจอไปก่อน
+    menuData = r; data.ordersOpen = r.ordersOpen;
+    try{ localStorage.setItem('jcd_staff_menu', JSON.stringify(r)); }catch(e){}
+    if(tab==='menu') render();
+  }catch(e){ if(!menuData) showErr(e.message||String(e)); }
+  finally{ menuLoading = false; }
+}
+function saveMenuLocal(){ try{ if(menuData) localStorage.setItem('jcd_staff_menu', JSON.stringify(menuData)); }catch(e){} }
 
 function setSt(full,status){
   const o = data.orders.find(x=>x.full===full); if(!o) return;
@@ -268,17 +283,17 @@ function setSt(full,status){
 function cancelOrder(full){ if(confirm('ยกเลิกออเดอร์นี้ใช่ไหม?')) setSt(full,'ยกเลิก'); }
 function toggleItem(type,id,on){
   const it = menuData && (menuData[type]||[]).find(x=>x.id===id);
-  if(it){ it.on = on; render(); }
+  if(it){ it.on = on; render(); saveMenuLocal(); }
   toast(on?'เปิดขายแล้ว':'ปิดขายแล้ว');
   bg(async()=>{
     try{ await run('staffSetOpen', type, id, on); }
-    catch(e){ if(it){ it.on = !on; render(); } showErr('บันทึกไม่สำเร็จ ('+(e.message||e)+') ลองกดใหม่อีกครั้งนะครับ'); }
+    catch(e){ if(it){ it.on = !on; render(); saveMenuLocal(); } showErr('บันทึกไม่สำเร็จ ('+(e.message||e)+') ลองกดใหม่อีกครั้งนะครับ'); }
   });
 }
 async function toggleOrders(){
   const on = data.ordersOpen===false;
   if(!on && !confirm('ปิดรับออเดอร์ออนไลน์ทั้งหมดตอนนี้ใช่ไหม?')) return;
-  data.ordersOpen=on; if(menuData) menuData.ordersOpen=on; render(); toast(on?'เปิดรับออเดอร์แล้ว':'ปิดรับออเดอร์แล้ว');
+  data.ordersOpen=on; if(menuData) menuData.ordersOpen=on; saveMenuLocal(); render(); toast(on?'เปิดรับออเดอร์แล้ว':'ปิดรับออเดอร์แล้ว');
   bg(async()=>{
     try{ await run('staffSetOpen','orders','',on); }
     catch(e){ data.ordersOpen=!on; if(menuData) menuData.ordersOpen=!on; render(); showErr('บันทึกไม่สำเร็จ ('+(e.message||e)+') ลองกดใหม่อีกครั้งนะครับ'); }
@@ -386,14 +401,14 @@ function beep(){
   [1047,1319,1568,2093].forEach(f=>{ tone(f,t0+2.0,0.9,'square',0.28); tone(f/2,t0+2.0,0.9,'triangle',0.4); });
 }
 
-const BUILD = 'b20261218-instant';
+const BUILD = 'b20261218-menufast';
 // เช็กทุก 3 นาทีว่ามีหน้าพนักงานเวอร์ชันใหม่ไหม (กันเครื่องร้านค้างหน้าเก่า)
 async function checkUpdate(){
   try{ const t = await (await fetch(location.pathname+'?v='+Date.now(), {cache:'no-store'})).text();
     if(t.indexOf("BUILD = '")>=0 && t.indexOf(BUILD)<0){ const b=document.getElementById('upd'); if(b) b.style.display='block'; } }catch(e){}
 }
 setInterval(checkUpdate, 180000); setTimeout(checkUpdate, 15000);
-load(); setInterval(load, 8000);
+load(); setInterval(load, 8000); setTimeout(loadMenu, 2500);
 // เสียงเตือนดังซ้ำทุก 4 วินาที จนกว่าพนักงานจะกด "รับออเดอร์"
 // เวลาเปิดร้าน (จากแท็บ "เวลาเปิดร้าน") — เสียงเตือนดังเฉพาะตอนร้านเปิด ออเดอร์ที่สั่งตอนร้านปิดจะเริ่มเตือนเมื่อถึงเวลาเปิด
 var shopHours = null;
