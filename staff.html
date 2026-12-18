@@ -210,9 +210,11 @@ function renderMenu(){
   const v=document.getElementById('view');
   if(!menuData){ v.innerHTML='<div class="empty">กำลังโหลดเมนู…</div>'; return; }
   const sec=(title,type,arr)=>!arr.length?'':`<h3>${title}</h3>`+arr.map(x=>`<div class="mi"><span>${esc(x.name)}</span><button class="sw ${x.on?'on':''}" aria-label="${esc(x.name)}" onclick="toggleItem('${type}','${x.id}',${!x.on})"></button></div>`).join('');
+  const drinkSecs=()=>{ const ds=menuData.drinks||[]; if(!ds.some(d=>d.cat)) return sec('เครื่องดื่ม','drinks',ds);
+    const cats=[...new Set(ds.map(d=>d.cat||'อื่น ๆ'))]; return cats.map(c=>sec(c,'drinks',ds.filter(d=>(d.cat||'อื่น ๆ')===c))).join(''); };
   v.innerHTML = `<div class="menu">
     <p style="color:var(--mute);margin:4px">ปิดเมนูที่ของหมด ลูกค้าจะเห็นคำว่า "หมด" และสั่งไม่ได้ ภายในประมาณ 1 นาที</p>
-    ${sec('เครื่องดื่ม','drinks',menuData.drinks)}${sec('ท็อปปิ้ง','tops',menuData.tops)}${sec('ขนมปังปิ้ง','bread',menuData.bread)}</div>`;
+    ${drinkSecs()}${sec('ท็อปปิ้ง','tops',menuData.tops)}${sec('ขนมปังปิ้ง','bread',menuData.bread)}</div>`;
 }
 
 function renderAlert(){
@@ -401,7 +403,7 @@ function beep(){
   [1047,1319,1568,2093].forEach(f=>{ tone(f,t0+2.0,0.9,'square',0.28); tone(f/2,t0+2.0,0.9,'triangle',0.4); });
 }
 
-const BUILD = 'b20261218-soldout';
+const BUILD = 'b20261218-menucats';
 // เช็กทุก 3 นาทีว่ามีหน้าพนักงานเวอร์ชันใหม่ไหม (กันเครื่องร้านค้างหน้าเก่า)
 async function checkUpdate(){
   try{ const t = await (await fetch(location.pathname+'?v='+Date.now(), {cache:'no-store'})).text();
