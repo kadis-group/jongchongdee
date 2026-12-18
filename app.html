@@ -168,7 +168,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbyeDAzy1RXVsEfmx6_G9U96
 const LIFF_ID = '2012300584-y5UqCdH1';   // LIFF ID จาก LINE Developers
 
 const DEMO = null;
-const DEMO_MODE = !API_URL;
+let DEMO_MODE = !API_URL;
 
 /* ===== สถานะ ===== */
 let cfg = null, skew = 0, profile = null, idToken = null;
@@ -438,9 +438,35 @@ function checkSlots() {
   if (view === 'pickup') { if (slotSigNow() !== slotSig) renderPickup(); return; }
   if (view === 'menu' && pickupExpired()) timeExpired();
 }
-setInterval(checkSlots, 20000);
-document.addEventListener('visibilitychange', checkSlots);
-window.addEventListener('focus', checkSlots);
+/* เปิดหน้าทิ้งไว้: ดึงเมนูล่าสุดเป็นระยะ ร้านปิดขายอะไร หน้าลูกค้าจะเอาออกเอง */
+let cfgT = Date.now();
+async function syncCfg(gap) {
+  if (DEMO_MODE || !cfg || document.hidden || submitting || Date.now() - cfgT < gap) return;
+  cfgT = Date.now();
+  let fresh;
+  try { fresh = await (await fetch(API_URL + '?action=config')).json(); } catch (e) { return; }
+  if (!fresh || !fresh.ok || submitting) return;
+  const same = stripCfg(fresh) === stripCfg(cfg);
+  const oldTops = {}; (cfg.tops || []).forEach(t => { oldTops[t.id] = t.name; });
+  cfg = fresh; skew = cfg.now - Date.now();
+  try { localStorage.setItem('jcd_cfg', JSON.stringify({ t: Date.now(), skew, cfg })); } catch (e) { }
+  if (same) return;
+  const gone = [];
+  cart = cart.filter(l => {
+    if (l.k === 'b') { if (cfg.breadOn && breadOf(l.id)) return true; gone.push('ขนมปังปิ้ง'); return false; }
+    const d = drinkOf(l.id);
+    if (!d || !d.sizes[l.size]) { gone.push(d ? d.name + ' ไซส์ ' + l.size : 'เครื่องดื่มบางรายการ'); return false; }
+    const keep = l.tops.filter(id => topOf(id));
+    l.tops.filter(id => !topOf(id)).forEach(id => { const n = (oldTops[id] || 'ท็อปปิ้ง'); if (!gone.includes(n)) gone.push(n); });
+    l.tops = keep; return true;
+  });
+  const sheetOpen = !!$('#veil');
+  if (view !== 'done' && (!sheetOpen || gone.length)) { if (gone.length) closeModal(); render(); }
+  if (gone.length) alertBox(`<h3>บางรายการหมดแล้ว</h3><p class="sub">ร้านเพิ่งปิดขาย <b>${esc(gone.join(', '))}</b> เลยเอาออกจากตะกร้าให้แล้วนะคะ ลองเลือกรายการอื่นแทนได้เลยค่ะ</p><button class="btn" id="mok">รับทราบ</button>`, () => closeModal());
+}
+setInterval(() => { checkSlots(); syncCfg(45000); }, 20000);
+document.addEventListener('visibilitychange', () => { checkSlots(); syncCfg(10000); });
+window.addEventListener('focus', () => { checkSlots(); syncCfg(10000); });
 
 function enterMenu() {
   // ตรวจรายการในตะกร้ากับเวลารับที่เลือก (เช่น เปลี่ยนไปรับก่อน 08:00 ไข่มุกจะยังไม่พร้อม)
