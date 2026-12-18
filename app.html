@@ -115,17 +115,16 @@
   .stbox{border-radius:18px;background:var(--red-l);padding:16px;margin:16px 0;text-align:center}
   .stbox.ready{background:#1f9d55;color:#fff}
   .stbox.making{background:#f08c00;color:#fff}
-  .stbox.making .prog i{background:rgba(255,255,255,.4)} .stbox.making .prog i.on{background:#fff}
+  .stbox.pay{background:#fff4d6;color:#7a5200}
   .lastbtn.st-making{background:#f08c00;color:#fff}
   .lastbtn.st-ready{background:#1f9d55;color:#fff}
-  .lastbtn.st-pay{background:#fff4d6;color:#7a5200}
+  .lastbtn.st-pay,.lastbtn.st-new{background:#fff4d6;color:#7a5200}
   .lastbtn .stl{display:inline-block;font-weight:800;margin-right:2px}
   .stbox h3{margin:6px 0 2px;font-size:20px}
   .stbox p{margin:0;font-size:14px;opacity:.85}
-  .prog{display:flex;gap:6px;margin-top:14px}
-  .prog i{flex:1;height:6px;border-radius:3px;background:rgba(0,0,0,.12)}
-  .prog i.on{background:var(--red)}
-  .stbox.ready .prog i{background:rgba(255,255,255,.4)} .stbox.ready .prog i.on{background:#fff}
+  .prog{display:flex;gap:5px;margin-top:14px;background:#fff;border-radius:8px;padding:4px}
+  .prog i{flex:1;height:7px;border-radius:4px;background:#ececec}
+  .prog i.on:nth-child(1){background:#d7263d} .prog i.on:nth-child(2){background:#f5b800} .prog i.on:nth-child(3){background:#f08c00} .prog i.on:nth-child(4){background:#1f9d55}
   .req{color:var(--red);font-size:13px;font-weight:600;margin-left:6px}
   .tot{display:flex;justify-content:space-between;font-size:18px;font-weight:800;margin:14px 0}
   .tot span:last-child{color:var(--red)}
@@ -134,6 +133,9 @@
   .done{padding-top:0;padding-bottom:14px}
   .spin{width:46px;height:46px;margin:18px auto 8px;border:5px solid var(--red-l);border-top-color:var(--red);border-radius:50%;animation:rot .8s linear infinite}
   @keyframes rot{to{transform:rotate(360deg)}}
+  .spin.sm{width:52px;height:52px;margin:14px auto 6px}
+  .pnum span{display:inline-block;animation:blink 1s ease-in-out infinite}
+  @keyframes blink{50%{opacity:.25}}
   .plist{list-style:none;padding:0;margin:12px 0;text-align:left;font-size:15px}
   .plist li{padding:6px 0;border-bottom:1px solid var(--line)}
   .done .ok{width:52px;height:52px;font-size:28px;margin:14px auto 6px}
@@ -190,7 +192,7 @@ const loadLast = () => { try { const a = JSON.parse(localStorage.getItem(LS) || 
 const saveLast = o => { try { const a = loadLast().filter(x => x.full !== o.full); a.push(o); localStorage.setItem(LS, JSON.stringify(a.slice(-5))); } catch (e) { } };
 const setLastSt = (full, st) => { try { localStorage.setItem(LS, JSON.stringify(loadLast().map(x => x.full === full ? Object.assign({}, x, { st }) : x))); } catch (e) { } };
 const ST_SHORT = { 'ใหม่': 'ร้านได้รับออเดอร์แล้ว', 'รอจ่าย': 'รอชำระเงิน', 'กำลังทำ': 'กำลังทำเครื่องดื่ม', 'พร้อมรับ': 'พร้อมรับแล้ว!' };
-const ST_CLS = { 'รอจ่าย': 'st-pay', 'กำลังทำ': 'st-making', 'พร้อมรับ': 'st-ready' };
+const ST_CLS = { 'ใหม่': 'st-new', 'รอจ่าย': 'st-pay', 'กำลังทำ': 'st-making', 'พร้อมรับ': 'st-ready' };
 const dropLast = full => { try { localStorage.setItem(LS, JSON.stringify(loadLast().filter(x => x.full !== full))); } catch (e) { } };
 let submitting = false;
 
@@ -448,7 +450,7 @@ function enterMenu() {
     const gone = (l.tops || []).filter(id => { const t = topOf(id); return !t || !topOk(t); });
     if (gone.length) { gone.forEach(id => removed.push((topOf(id) || {}).name + ' ใน ' + drinkOf(l.id).name)); l.tops = l.tops.filter(id => !gone.includes(id)); }
   });
-  mergeCart();
+  mergeCart(); warmUp();
   view = 'menu'; cat = ''; render(); window.scrollTo(0, 0);
   if (removed.length) alertBox(`<h3>ปรับตะกร้าตามเวลาใหม่</h3><p class="sub">ช่วง ${dayLabel(pickup.date)} ${esc(pickup.time)} น. ท็อปปิ้งบางอย่างยังไม่พร้อมขาย ระบบเอาออกจากตะกร้าให้แล้ว:</p><ul>${removed.map(x => `<li>${esc(x)}</li>`).join('')}</ul><button class="btn" id="mok">เข้าใจแล้ว</button>`, () => closeModal());
 }
@@ -600,7 +602,7 @@ async function submit() {
     lines: cart.map(l => { if (l.k === 'b') return l.qty + ' × ขนมปังปิ้ง ' + ((breadOf(l.id) || {}).name || ''); const d = lineDesc(l); return l.qty + ' × ' + d.name + (d.detail ? ' · ' + d.detail : ''); }) };
   closeModal(); view = 'done'; render(); window.scrollTo(0, 0);
   // รอ LINE โหลดเสร็จได้ไม่เกิน 1.5 วิ (ปกติเสร็จไปนานแล้ว) ไม่ให้ค้าง
-  if (initP) { try { await Promise.race([initP, new Promise(r => setTimeout(r, 1500))]); } catch (e) { } }
+  if (initP && !(profile && profile.userId)) { try { await Promise.race([initP, new Promise(r => setTimeout(r, 1000))]); } catch (e) { } }
   const payload = {
     action: 'order', userId: profile && profile.userId || '', idToken: idToken || '', name, note: cartNote.trim(),
     pickupDate: pickup.date, pickupTime: pickup.time,
@@ -658,10 +660,12 @@ function renderDone() {
   if (o && o.pending) {
     if (statusTimer) { clearInterval(statusTimer); statusTimer = null; }
     $('#app').innerHTML = `<div class="sec center done">
-      <div class="spin"></div>
-      <h2 style="font-size:22px">กำลังส่งออเดอร์ให้ร้าน…</h2>
-      <p class="sub">รับ ${dayLabel(o.pickupDate)} ${esc(o.pickupTime)} น. · ${o.total} บาท<br>อีกไม่กี่วินาที อย่าเพิ่งปิดหน้านี้นะคะ</p>
+      <div class="spin sm"></div>
+      <h2 style="font-size:22px">กำลังยืนยันออเดอร์กับร้าน</h2>
+      <div class="big pnum">L-<span>•••</span></div>
+      <p class="sub">รับ ${dayLabel(o.pickupDate)} ${esc(o.pickupTime)} น. · ${o.total} บาท</p>
       <ul class="plist">${o.lines.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      <p class="sub" style="margin-top:10px">ใช้เวลา 2–3 วินาที อย่าเพิ่งปิดหน้านี้นะคะ</p>
     </div>`;
     return;
   }
@@ -707,7 +711,7 @@ function paintStatus(o) {
   let t = lastStatus ? (STATUS_TXT[lastStatus] || STATUS_TXT['ใหม่']) : ['กำลังเช็กสถานะล่าสุด…', 'รอสักครู่นะคะ'];
   if (lastStatus === 'ใหม่' && !shopOpenNow()) t = ['ร้านได้รับออเดอร์แล้ว', `ตอนนี้ร้านปิดอยู่ พนักงานจะกดรับและส่ง QR จ่ายเงินให้เมื่อร้านเปิด ${nextOpenText()}`];
   const idx = STEPS.indexOf(lastStatus);
-  box.innerHTML = `<div class="stbox ${lastStatus === 'พร้อมรับ' ? 'ready' : (lastStatus === 'กำลังทำ' ? 'making' : '')}"><h3>${esc(t[0])}</h3><p>${esc(t[1])}</p>${idx >= 0 ? `<div class="prog">${STEPS.map((x, i) => `<i class="${i <= idx ? 'on' : ''}"></i>`).join('')}</div>` : ''}</div>`;
+  box.innerHTML = `<div class="stbox ${lastStatus === 'พร้อมรับ' ? 'ready' : lastStatus === 'กำลังทำ' ? 'making' : (lastStatus === 'ใหม่' || lastStatus === 'รอจ่าย') ? 'pay' : ''}"><h3>${esc(t[0])}</h3><p>${esc(t[1])}</p>${idx >= 0 ? `<div class="prog">${STEPS.map((x, i) => `<i class="${i <= idx ? 'on' : ''}"></i>`).join('')}</div>` : ''}</div>`;
 }
 
 /* ===== modal ===== */
