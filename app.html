@@ -83,6 +83,9 @@
   .top{display:flex;align-items:center;gap:10px;border:1.5px solid var(--line);border-radius:14px;padding:11px 14px;min-height:48px;width:100%;background:#fff;text-align:left}
   .top.on{border-color:var(--red);background:var(--red-l)}
   .top.dis{opacity:.45}
+  .item.off{opacity:.55;cursor:default}
+  .item.off .plus{display:none}
+  .soldout{flex:none;font-size:13px;font-weight:700;color:#8a8a8a;background:#efefef;border-radius:999px;padding:4px 12px}
   .top .ck{width:22px;height:22px;border-radius:7px;border:2px solid #cfcfcf;display:grid;place-items:center;color:#fff;font-size:14px;flex:0 0 auto}
   .top.on .ck{background:var(--red);border-color:var(--red)}
   .top .t{flex:1}
@@ -257,7 +260,7 @@ function topStart(t, ds) {
   if (r) { const h = hoursFor(ds); return h ? h.open + Number(r[1]) : Infinity; }
   const n = toMin(t.from); return isNaN(n) ? 0 : n;
 }
-const topOk = t => topStart(t, pickup.date) <= toMin(pickup.time);
+const topOk = t => !t.off && topStart(t, pickup.date) <= toMin(pickup.time);   // off = ร้านกดปิด (หมดชั่วคราว)
 const TOP_MAX = 3;   // ท็อปปิ้งแต่ละอย่างเพิ่มได้สูงสุด 3 ตัก
 const topGroups = ids => { const m = []; (ids || []).forEach(id => { const g = m.find(x => x.id === id); if (g) g.n++; else m.push({ id, n: 1 }); }); return m; };
 function unitPrice(l) {
@@ -453,11 +456,12 @@ async function syncCfg(gap) {
   if (same) return;
   const gone = [];
   cart = cart.filter(l => {
-    if (l.k === 'b') { if (cfg.breadOn && breadOf(l.id)) return true; gone.push('ขนมปังปิ้ง'); return false; }
+    if (l.k === 'b') { const b = breadOf(l.id); if (cfg.breadOn && b && !b.off) return true; gone.push('ขนมปังปิ้ง' + (b ? ' ' + b.name : '')); return false; }
     const d = drinkOf(l.id);
-    if (!d || !d.sizes[l.size]) { gone.push(d ? d.name + ' ไซส์ ' + l.size : 'เครื่องดื่มบางรายการ'); return false; }
-    const keep = l.tops.filter(id => topOf(id));
-    l.tops.filter(id => !topOf(id)).forEach(id => { const n = (oldTops[id] || 'ท็อปปิ้ง'); if (!gone.includes(n)) gone.push(n); });
+    if (!d || d.off || !d.sizes[l.size]) { gone.push(d ? (d.off ? d.name : d.name + ' ไซส์ ' + l.size) : 'เครื่องดื่มบางรายการ'); return false; }
+    const live = id => { const t = topOf(id); return t && !t.off; };
+    const keep = l.tops.filter(live);
+    l.tops.filter(id => !live(id)).forEach(id => { const n = (oldTops[id] || 'ท็อปปิ้ง'); if (!gone.includes(n)) gone.push(n); });
     l.tops = keep; return true;
   });
   const sheetOpen = !!$('#veil');
@@ -490,10 +494,10 @@ function cats() {
 function renderMenu() {
   const cs = cats(); if (!cat || !cs.includes(cat)) cat = cs[0] || '';
   const rows = cat === 'ขนมปังปิ้ง'
-    ? cfg.bread.map(b => ({ k: 'b', id: b.id, name: b.name, pr: b.price + ' บาท / แผ่น', rec: false }))
+    ? cfg.bread.map(b => ({ k: 'b', id: b.id, name: b.name, pr: b.price + ' บาท / แผ่น', rec: false, off: !!b.off }))
     : cfg.drinks.filter(d => d.cat === cat).map(d => {
       const ps = Object.values(d.sizes); const lo = Math.min(...ps), hi = Math.max(...ps);
-      return { k: 'd', id: d.id, name: d.name, pr: (lo === hi ? lo : lo + '–' + hi) + ' บาท', rec: d.rec };
+      return { k: 'd', id: d.id, name: d.name, pr: (lo === hi ? lo : lo + '–' + hi) + ' บาท', rec: d.rec, off: !!d.off };
     });
   const qtyOf = (k, id) => cart.filter(l => l.k === k && l.id === id).reduce((s, l) => s + l.qty, 0);
   $('#app').innerHTML = `
@@ -502,9 +506,9 @@ function renderMenu() {
       <div class="cats">${cs.map(c => `<button class="cat ${c === cat ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
     </div>
     <div class="list">${rows.map(r => { const q = qtyOf(r.k, r.id); return `
-      <button class="item" data-k="${r.k}" data-id="${r.id}">
-        <span class="nm"><b>${esc(r.name)}</b>${r.rec ? '<span class="rec">แนะนำ</span>' : ''}${q ? `<span class="qbadge">${q}</span>` : ''}<br><span class="pr">${esc(r.pr)}</span></span>
-        <span class="plus">+</span>
+      <button class="item${r.off ? ' off' : ''}" data-k="${r.k}" data-id="${r.id}"${r.off ? ' disabled' : ''}>
+        <span class="nm"><b>${esc(r.name)}</b>${r.rec && !r.off ? '<span class="rec">แนะนำ</span>' : ''}${q ? `<span class="qbadge">${q}</span>` : ''}<br><span class="pr">${esc(r.pr)}</span></span>
+        ${r.off ? '<span class="soldout">หมด</span>' : '<span class="plus">+</span>'}
       </button>`; }).join('')}</div>
     ${cart.length ? `<div class="cartbar"><button class="btn" id="openCart"><span>ตะกร้า · ${cartCount()} ชิ้น</span><span>${cartTotal()} บาท</span></button></div><div class="cbspace"></div>` : ''}`;
   $('#app').onclick = e => {
@@ -521,11 +525,13 @@ function changePickup() { view = 'pickup'; render(); window.scrollTo(0, 0); }
 
 /* ===== ใส่เครื่องดื่ม ===== */
 function addBread(id) {
+  if ((breadOf(id) || {}).off) return;
   addToCart({ k: 'b', id, qty: 1 }); renderMenu();
 }
 
 function openItem(id, editIdx) {
   const d = drinkOf(id);
+  if (!d || (d.off && editIdx == null)) return;
   const editing = editIdx != null ? cart[editIdx] : null;
   const st = editing ? { size: editing.size, sweet: editing.sweet, bag: !!editing.bag, tops: editing.tops.slice(), qty: editing.qty } : { size: d.sizes.S ? 'S' : Object.keys(d.sizes)[0], sweet: '50', bag: false, tops: [], qty: 1 };
   const draw = () => {
@@ -541,8 +547,8 @@ function openItem(id, editIdx) {
       ${d.sweet ? `<div class="lbl">ความหวาน</div><div class="chips">${SWEETS.map(s => `<button class="chip ${st.sweet === s.v ? 'on' : ''}" data-sweet="${s.v}">${s.label}</button>`).join('')}</div>` : ''}
       <div class="lbl">ท็อปปิ้ง<span>เลือกได้หลายอย่าง · เพิ่มได้สูงสุด ${TOP_MAX} ตัก</span></div>
       <div class="tops">${cfg.tops.map(t => { const ok = topOk(t), n = st.tops.filter(x => x === t.id).length, on = n > 0; return `<div class="toprow">
-        <button class="top ${on ? 'on' : ''} ${ok ? '' : 'dis'}" data-top="${t.id}" ${ok ? '' : 'disabled'}>
-          <span class="ck">${on ? '✓' : ''}</span><span class="t">${esc(t.name)}${ok ? '' : `<br><small>เริ่มขาย ${isFinite(topStart(t, pickup.date)) ? fmtMin(topStart(t, pickup.date)) : '-'} น. (เวลารับที่เลือกยังไม่ถึง)</small>`}</span><span>+${t.price * (n || 1)}฿</span>
+        <button class="top ${on ? 'on' : ''} ${ok ? '' : 'dis'}" data-top="${t.id}" ${ok || on ? '' : 'disabled'}>
+          <span class="ck">${on ? '✓' : ''}</span><span class="t">${esc(t.name)}${ok ? '' : t.off ? '<br><small>หมด</small>' : `<br><small>เริ่มขาย ${isFinite(topStart(t, pickup.date)) ? fmtMin(topStart(t, pickup.date)) : '-'} น. (เวลารับที่เลือกยังไม่ถึง)</small>`}</span><span>${t.off ? '' : '+' + t.price * (n || 1) + '฿'}</span>
         </button>${on ? `<div class="tstep"><button data-tminus="${t.id}" aria-label="ลด">−</button><b>${n}</b><button data-tplus="${t.id}" aria-label="เพิ่ม" ${n >= TOP_MAX ? 'disabled' : ''}>+</button></div>` : ''}</div>`; }).join('')}</div>
       <div class="qty"><button data-q="-1" aria-label="ลด">−</button><b>${st.qty}</b><button data-q="1" aria-label="เพิ่ม">+</button></div>
       <button class="btn" id="save">${editing ? 'บันทึกการแก้ไข' : 'ใส่ตะกร้า'} · ${price * st.qty} บาท</button>
@@ -552,8 +558,8 @@ function openItem(id, editIdx) {
         if (t.dataset.size) { st.size = t.dataset.size; if (st.bag && !bagSizes(d).includes(st.size)) st.bag = false; draw(); }
         else if (t.dataset.bag) { st.bag = t.dataset.bag === '1'; draw(); }
         else if (t.dataset.sweet) { st.sweet = t.dataset.sweet; draw(); }
-        else if (t.dataset.top) { const id = t.dataset.top; if (st.tops.includes(id)) st.tops = st.tops.filter(x => x !== id); else st.tops.push(id); draw(); }
-        else if (t.dataset.tplus) { const id = t.dataset.tplus; if (st.tops.filter(x => x === id).length < TOP_MAX) st.tops.push(id); draw(); }
+        else if (t.dataset.top) { const id = t.dataset.top; if (st.tops.includes(id)) st.tops = st.tops.filter(x => x !== id); else if (topOk(topOf(id))) st.tops.push(id); draw(); }
+        else if (t.dataset.tplus) { const id = t.dataset.tplus; if (topOk(topOf(id)) && st.tops.filter(x => x === id).length < TOP_MAX) st.tops.push(id); draw(); }
         else if (t.dataset.tminus) { const i = st.tops.indexOf(t.dataset.tminus); if (i >= 0) st.tops.splice(i, 1); draw(); }
         else if (t.dataset.q) { st.qty = Math.max(1, Math.min(20, st.qty + +t.dataset.q)); draw(); }
         else if (t.id === 'cancel') closeModal();
@@ -665,7 +671,7 @@ function handleFail(res) {
       if (res.code === 'SLOT' || res.code === 'CLOSED') { view = 'pickup'; pickup.time = ''; render(); }
       else {
         // ลบรายการที่ไม่มีขายแล้วออกจากตะกร้า
-        cart = cart.filter(l => l.k === 'b' ? !!breadOf(l.id) : (drinkOf(l.id) && drinkOf(l.id).sizes[l.size]));
+        cart = cart.filter(l => l.k === 'b' ? !!(breadOf(l.id) && !breadOf(l.id).off) : (drinkOf(l.id) && !drinkOf(l.id).off && drinkOf(l.id).sizes[l.size]));
         cart.forEach(l => { if (l.k === 'd') l.tops = l.tops.filter(id => topOf(id) && topOk(topOf(id))); });
         view = 'menu'; render();
       }
