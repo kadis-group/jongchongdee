@@ -126,7 +126,8 @@ async function run(fn, ...args){
 }
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function toast(t){const e=document.getElementById('toast');e.textContent=t;e.style.display='block';clearTimeout(toast._t);toast._t=setTimeout(()=>e.style.display='none',2500)}
-function showErr(m){document.getElementById('err').innerHTML=m?`<div class="err">${esc(m)}</div>`:''}
+let errKind='';
+function showErr(m,kind){ errKind = m ? (kind||'act') : ''; document.getElementById('err').innerHTML=m?`<div class="err" onclick="showErr('')">${esc(m)}</div>`:''}
 
 function dayLabel(ds){
   const t = data.today;
@@ -224,9 +225,18 @@ function render(){ renderAlert(); renderTabs(); if(tab==='menu') renderMenu(); e
 
 function setTab(id){ tab=id; if(id==='menu') loadMenu(); render(); }
 
+/* กดแล้วเปลี่ยนบนจอทันที ส่งขึ้นระบบเบื้องหลังทีละคำสั่งตามลำดับ */
+let wq = Promise.resolve(), inflight = 0, wDone = 0;
+function bg(job){
+  inflight++;
+  wq = wq.then(job).catch(()=>{}).finally(()=>{ inflight--; wDone++; if(!inflight) setTimeout(load, 400); });
+}
 async function load(){
+  if(inflight) return;
+  const s0 = wDone;
   try{
     const r = await run('staffList');
+    if(inflight || wDone!==s0) return;   // มีการกดระหว่างโหลด ใช้ข้อมูลบนจอไปก่อน
     const ids = new Set(r.orders.map(o=>o.full));
     if(seen===null){ seen = ids; }
     else{
@@ -236,24 +246,43 @@ async function load(){
       r.orders.forEach(o=>seen.add(o.full));
       // เก็บสถานะ _fresh ไว้จนกว่ากดอะไรสักอย่าง
     }
-    data = r; showErr(''); render();
-  }catch(e){ showErr('เชื่อมต่อไม่ได้ ('+(e&&e.message||e)+') ระบบจะลองใหม่เอง'); }
+    data = r; if(errKind==='net') showErr(''); render();
+  }catch(e){ showErr('เชื่อมต่อไม่ได้ ('+(e&&e.message||e)+') ระบบจะลองใหม่เอง','net'); }
 }
 async function loadMenu(){ try{ menuData = await run('staffMenuList'); data.ordersOpen = menuData.ordersOpen; render(); }catch(e){ showErr(e.message||String(e)); } }
 
-async function setSt(full,status){
-  if(busy) return; busy=true;
-  try{ await run('staffSetStatus', full, status); toast('บันทึกแล้ว: '+status); await load(); }
-  catch(e){ showErr(e.message||String(e)); } finally{ busy=false; }
+function setSt(full,status){
+  const o = data.orders.find(x=>x.full===full); if(!o) return;
+  const prev = o.status; o.status = status; o._fresh = false;
+  o._v = (o._v||0)+1; const v = o._v;
+  render(); toast('✓ '+o.no+' → '+status);
+  bg(async()=>{
+    try{ await run('staffSetStatus', full, status); }
+    catch(e){
+      const x = data.orders.find(y=>y.full===full);
+      if(x && x._v===v){ x.status = prev; render(); }
+      showErr('บันทึก '+o.no+' ไม่สำเร็จ ('+(e.message||e)+') สถานะกลับเป็นเดิมแล้ว ลองกดใหม่อีกครั้งนะครับ');
+    }
+  });
 }
 function cancelOrder(full){ if(confirm('ยกเลิกออเดอร์นี้ใช่ไหม?')) setSt(full,'ยกเลิก'); }
-async function toggleItem(type,id,on){
-  try{ await run('staffSetOpen', type, id, on); await loadMenu(); toast(on?'เปิดขายแล้ว':'ปิดขายแล้ว'); }catch(e){ showErr(e.message||String(e)); }
+function toggleItem(type,id,on){
+  const it = menuData && (menuData[type]||[]).find(x=>x.id===id);
+  if(it){ it.on = on; render(); }
+  toast(on?'เปิดขายแล้ว':'ปิดขายแล้ว');
+  bg(async()=>{
+    try{ await run('staffSetOpen', type, id, on); }
+    catch(e){ if(it){ it.on = !on; render(); } showErr('บันทึกไม่สำเร็จ ('+(e.message||e)+') ลองกดใหม่อีกครั้งนะครับ'); }
+  });
 }
 async function toggleOrders(){
   const on = data.ordersOpen===false;
   if(!on && !confirm('ปิดรับออเดอร์ออนไลน์ทั้งหมดตอนนี้ใช่ไหม?')) return;
-  try{ await run('staffSetOpen','orders','',on); data.ordersOpen=on; render(); toast(on?'เปิดรับออเดอร์แล้ว':'ปิดรับออเดอร์แล้ว'); }catch(e){ showErr(e.message||String(e)); }
+  data.ordersOpen=on; if(menuData) menuData.ordersOpen=on; render(); toast(on?'เปิดรับออเดอร์แล้ว':'ปิดรับออเดอร์แล้ว');
+  bg(async()=>{
+    try{ await run('staffSetOpen','orders','',on); }
+    catch(e){ data.ordersOpen=!on; if(menuData) menuData.ordersOpen=!on; render(); showErr('บันทึกไม่สำเร็จ ('+(e.message||e)+') ลองกดใหม่อีกครั้งนะครับ'); }
+  });
 }
 function copyPos(full){
   const o=data.orders.find(x=>x.full===full); if(!o) return;
@@ -297,16 +326,38 @@ function renderEdit(){
     ${rows}<div class="etot">ยอดใหม่ ${edTotal()} บาท</div>
     <div class="acts"><button class="btn" onclick="saveEdit()">บันทึกการแก้ไข</button><button class="btn gray" onclick="closeEdit()">ปิด</button></div></div>`;
 }
-async function saveEdit(){
-  if(!ed||busy) return;
+const SW_LABEL = { '25':'หวานน้อย 25%', '50':'หวานปกติ' };
+function saveEdit(){
+  if(!ed) return;
   if(!ed.lines.some(e=>e.qty>0)){ toast('ลบทุกรายการไม่ได้ ถ้าทำให้ไม่ได้ให้กดยกเลิกออเดอร์'); return; }
-  busy=true;
-  try{
-    const edits = ed.lines.map(e=>({ qty:e.qty, sweet:e.sweet, topQty:e.tq, tops:Object.keys(e.tq).filter(k=>e.tq[k]>0) }));
-    const r = await run('staffEditOrder', ed.full, edits);
-    closeEdit(); toast(r.changes&&r.changes.length?'แก้ไขแล้ว: '+r.changes.join(' · '):'ไม่มีอะไรเปลี่ยน');
-    await load();
-  }catch(e){ toast(e.message||String(e)); } finally{ busy=false; }
+  const full = ed.full, o = data.orders.find(x=>x.full===full);
+  const edits = ed.lines.map(e=>({ qty:e.qty, sweet:e.sweet, topQty:e.tq, tops:Object.keys(e.tq).filter(k=>e.tq[k]>0) }));
+  let backup = null;
+  if(o){
+    backup = JSON.parse(JSON.stringify(o));
+    const total = edTotal(), nl = [];
+    ed.lines.forEach(e=>{
+      if(e.qty<=0) return;
+      const l = JSON.parse(JSON.stringify(e.orig));
+      (l.tops||[]).forEach(tp=>{ const n = e.tq[tp.id]||0; l.unit = (l.unit||0) - (tp.price||0)*((tp.qty||1)-n); tp.qty = n; });
+      l.tops = (l.tops||[]).filter(tp=>tp.qty>0);
+      l.qty = e.qty; l.price = (l.unit||0)*e.qty;
+      if(l.sweet && e.sweet){ l.sweet = e.sweet; l.sweetText = SW_LABEL[e.sweet] || l.sweetText; }
+      nl.push(l);
+    });
+    o.lines = nl; o.total = total; o.cups = nl.filter(l=>l.k!=='b').reduce((a,l)=>a+l.qty,0);
+    o._v = (o._v||0)+1;
+  }
+  const v = o && o._v;
+  closeEdit(); render(); toast('✓ แก้ไขแล้ว กำลังแจ้งลูกค้า…');
+  bg(async()=>{
+    try{ const r = await run('staffEditOrder', full, edits); toast(r.changes&&r.changes.length?'แก้ไขแล้ว: '+r.changes.join(' · '):'ไม่มีอะไรเปลี่ยน'); }
+    catch(e){
+      const i = data.orders.findIndex(y=>y.full===full);
+      if(backup && i>=0 && data.orders[i]._v===v){ data.orders[i] = backup; render(); }
+      showErr('แก้ไขออเดอร์ไม่สำเร็จ ('+(e.message||e)+') รายการกลับเป็นเดิมแล้ว ลองใหม่อีกครั้งนะครับ');
+    }
+  });
 }
 
 function enableSound(){
@@ -335,7 +386,7 @@ function beep(){
   [1047,1319,1568,2093].forEach(f=>{ tone(f,t0+2.0,0.9,'square',0.28); tone(f/2,t0+2.0,0.9,'triangle',0.4); });
 }
 
-const BUILD = 'b20261217-topqty';
+const BUILD = 'b20261218-instant';
 // เช็กทุก 3 นาทีว่ามีหน้าพนักงานเวอร์ชันใหม่ไหม (กันเครื่องร้านค้างหน้าเก่า)
 async function checkUpdate(){
   try{ const t = await (await fetch(location.pathname+'?v='+Date.now(), {cache:'no-store'})).text();
