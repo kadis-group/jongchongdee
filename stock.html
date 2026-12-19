@@ -626,6 +626,9 @@ function goReport(date, filter) {
 }
 
 /* ---------- นับสต็อก ---------- */
+/* ผู้นับประจำ: ขึ้นให้อัตโนมัติทุกรอบ (แก้ในช่องได้ถ้าคนอื่นนับ) */
+const DEFAULT_COUNTER = 'พี่ญา';
+
 function setRound(r) {
   S.round = r;
   S.vals = {};
@@ -641,12 +644,12 @@ function setRound(r) {
   if (r.exists) {
     chip.className = 'badge b-edit';
     chip.textContent = 'มีผลนับแล้ว · แก้ไขได้' + (r.counter ? ' (ผู้นับ: ' + r.counter + ')' : '');
-    $('#counter').value = r.counter || ls('jcd_counter') || '';
+    $('#counter').value = r.counter || DEFAULT_COUNTER;
     $('#saveBtn').textContent = 'บันทึกการแก้ไข';
   } else {
     chip.className = 'badge b-new';
     chip.textContent = 'รอบใหม่';
-    $('#counter').value = ls('jcd_counter') || '';
+    $('#counter').value = DEFAULT_COUNTER;
     $('#saveBtn').textContent = 'บันทึกผลนับ';
   }
   renderCount();
