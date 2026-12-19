@@ -40,6 +40,10 @@
   input:focus,select:focus,textarea:focus{border-color:var(--red);box-shadow:0 0 0 3px var(--red-soft)}
   input[type=checkbox]{width:20px;height:20px;accent-color:var(--red);vertical-align:middle}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+  .grid > *{min-width:0}
+  /* Safari บน iPad/iPhone: ช่องวันที่ชอบกว้างเกินกรอบจนทับช่องข้าง ๆ */
+  input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left}
+  input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;padding:0 18px;border:0;border-radius:12px;
     background:var(--red);color:var(--white);font:inherit;font-weight:700;cursor:pointer}
   .btn:active{background:var(--red-dark)}
