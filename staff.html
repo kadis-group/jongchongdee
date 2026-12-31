@@ -5,6 +5,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>จงชงดี · ออเดอร์ LINE</title>
+<link rel="apple-touch-icon" href="staff-icon.png">
+<link rel="icon" href="staff-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="จงชงดี ออเดอร์">
+<meta name="theme-color" content="#C8102E">
 <style>
   :root{--red:#C8102E;--red-d:#9E0B22;--red-l:#FDECEE;--ink:#262626;--mute:#6b6b6b;--line:#e6e6e6;--ok:#1f7a3a;--bg:#f7f7f7}
   *{box-sizing:border-box}
@@ -98,7 +104,9 @@
 
 <script>
 const API_URL = 'https://script.google.com/macros/s/AKfycbyeDAzy1RXVsEfmx6_G9U96hGaT1O0-gj_OOnkuxXcYvbOvMWUpIMrplnVSNNDtG0g/exec';
-const KEY = new URLSearchParams(location.search).get('key') || (location.hash.match(/key=([0-9a-f]+)/) || [])[1] || '';
+const KEY = (function(){ let k = new URLSearchParams(location.search).get('key') || (location.hash.match(/key=([0-9a-f]+)/) || [])[1] || '';
+  try{ if(k) localStorage.setItem('jcd_staff_key', k); else k = localStorage.getItem('jcd_staff_key') || ''; }catch(e){}
+  return k; })();   // จำรหัสไว้ในเครื่อง แตะแจ้งเตือนแล้วเปิดหน้าได้โดยไม่ต้องมีรหัสในลิงก์
 const TABS = [
   {id:'new', label:'ใหม่ · รอคีย์ POS', st:['ใหม่']},
   {id:'keyed', label:'รอจ่าย', st:['รอจ่าย']},
@@ -110,8 +118,9 @@ const TABS = [
 let ackSet = new Set(); try{ ackSet = new Set(JSON.parse(localStorage.getItem('ackOrders')||'[]')); }catch(e){}
 function saveAck(){ try{ localStorage.setItem('ackOrders', JSON.stringify([...ackSet].slice(-300))); }catch(e){} }
 const isUnack = o => o.status==='ใหม่' && !ackSet.has(o.full);
-function ackOne(f){ ackSet.add(f); saveAck(); if(!soundOn) enableSound(); render(); }
-function ackAll(){ data.orders.forEach(o=>{ if(isUnack(o)) ackSet.add(o.full); }); saveAck(); if(!soundOn) enableSound(); render(); }
+function ackServer(list){ if(!list.length) return; try{ run('staffAck', list).catch(()=>{}); }catch(e){} }   // หยุดเตือนซ้ำในแอปแจ้งเตือน
+function ackOne(f){ ackSet.add(f); saveAck(); if(!soundOn) enableSound(); render(); ackServer([f]); }
+function ackAll(){ const l=[]; data.orders.forEach(o=>{ if(isUnack(o)){ ackSet.add(o.full); l.push(o.full); } }); saveAck(); if(!soundOn) enableSound(); render(); ackServer(l); }
 let tab = 'new', data = {orders:[],today:''}, menuData = null, seen = null, audioCtx = null, soundOn = false, busy = false;
 
 async function run(fn, ...args){
@@ -403,7 +412,7 @@ function beep(){
   [1047,1319,1568,2093].forEach(f=>{ tone(f,t0+2.0,0.9,'square',0.28); tone(f/2,t0+2.0,0.9,'triangle',0.4); });
 }
 
-const BUILD = 'b20261218-menucats';
+const BUILD = 'b20261231-ntfy';
 // เช็กทุก 3 นาทีว่ามีหน้าพนักงานเวอร์ชันใหม่ไหม (กันเครื่องร้านค้างหน้าเก่า)
 async function checkUpdate(){
   try{ const t = await (await fetch(location.pathname+'?v='+Date.now(), {cache:'no-store'})).text();
