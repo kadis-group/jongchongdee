@@ -237,8 +237,22 @@ function hoursFor(ds) {
 function shopOpenNow() { const np = bkk(nowMs()), h = hoursFor(np.ds); return !!h && np.min >= h.open && np.min < h.close; }
 function nextOpen() {
   const np = bkk(nowMs());
-  for (let i = 0; i < 8; i++) { const ds = addDays(np.ds, i), h = hoursFor(ds); if (h && (i > 0 || np.min < h.open)) return { ds, open: h.open }; }
+  for (let i = 0; i < 70; i++) { const ds = addDays(np.ds, i), h = hoursFor(ds); if (h && (i > 0 || np.min < h.open)) return { ds, open: h.open }; }
   return null;
+}
+/* สั่งล่วงหน้าได้สักวันไหม (หยุดยาวหลายวัน = ยังสั่งไม่ได้) */
+function canOrder() { const t = bkk(nowMs()).ds; for (let i = 0; i <= cfg.prefs.advance; i++) if (slotsFor(addDays(t, i)).length) return true; return false; }
+/* ประกาศวันหยุดพิเศษ/ปิดเร็ว ภายใน 7 วันข้างหน้า */
+function dShort(ds) { const d = new Date(ds + 'T00:00:00Z'); return DOW[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MON[d.getUTCMonth()]; }
+function specialText() {
+  const t = bkk(nowMs()).ds, a = (cfg.special || []).filter(s => s.date >= t), g = [];
+  a.forEach(s => { const l = g[g.length - 1]; if (l && !s.close && !l.close && l.note === s.note && addDays(l.to, 1) === s.date) l.to = s.date; else g.push({ from: s.date, to: s.date, close: s.close, note: s.note }); });
+  const day = ds => ds === t ? 'วันนี้' : dShort(ds);
+  return g.filter(x => x.from <= addDays(t, 7)).map(x => {
+    const nt = x.note ? ` (${esc(x.note)})` : '';
+    if (x.close) return x.from === t && !shopOpenNow() && bkk(nowMs()).min >= toMin(x.close) ? `วันนี้ร้านปิดแล้ว${nt}` : `${day(x.from)} ร้านปิดเร็ว เวลา ${esc(x.close)} น.${nt}`;
+    return `ร้านหยุด${x.from === t ? '' : ' '}${day(x.from)}${x.to !== x.from ? ' ถึง ' + dShort(x.to) : ''}${nt}`;
+  }).join('<br>');
 }
 const nextOpenText = () => { const n = nextOpen(); return n ? `${dayLabel(n.ds)} ${fmtMin(n.open)} น.` : 'เวลาเปิดร้าน'; };
 function slotsFor(ds) {
@@ -330,7 +344,8 @@ async function boot() {
     }
     pruneLast();
     const closedMsg = !cfg.ordersOpen ? 'ตอนนี้ร้านหยุดรับออเดอร์ออนไลน์ชั่วคราว ขออภัยด้วยนะคะ<br>ขอบคุณค่ะ' : '';
-    if (!closedMsg && !shopOpenNow()) alertBox(`<h3 style="color:var(--red)">ตอนนี้ร้านปิดอยู่</h3><p style="font-size:17px;line-height:1.6;margin:10px 0 18px">สั่งล่วงหน้าไว้ได้เลยนะคะ<br>พนักงานจะกดรับออเดอร์และส่ง QR จ่ายเงินให้<br>เมื่อร้านเปิด <b>${nextOpenText()}</b><br>ขอบคุณค่ะ</p><button class="btn" id="mok">รับทราบ</button>`, () => closeModal(), { center: true });
+    if (!closedMsg && !canOrder()) alertBox(`<h3 style="color:var(--red)">ช่วงนี้ร้านหยุดค่ะ</h3><p style="font-size:17px;line-height:1.6;margin:10px 0 18px">${specialText()}<br>เปิดอีกครั้ง <b>${nextOpenText()}</b><br>แล้วพบกันนะคะ ขอบคุณค่ะ</p><button class="btn" id="mok">รับทราบ</button>`, () => closeModal(), { center: true });
+    else if (!closedMsg && !shopOpenNow()) alertBox(`<h3 style="color:var(--red)">ตอนนี้ร้านปิดอยู่</h3><p style="font-size:17px;line-height:1.6;margin:10px 0 18px">สั่งล่วงหน้าไว้ได้เลยนะคะ<br>พนักงานจะกดรับออเดอร์และส่ง QR จ่ายเงินให้<br>เมื่อร้านเปิด <b>${nextOpenText()}</b><br>ขอบคุณค่ะ</p><button class="btn" id="mok">รับทราบ</button>`, () => closeModal(), { center: true });
     if (closedMsg) alertBox(`<h3 style="color:var(--red)">ร้านปิดรับออเดอร์ออนไลน์</h3><p style="font-size:17px;line-height:1.6;margin:10px 0 18px">${closedMsg}</p><button class="btn" id="mok">รับทราบ</button>`, () => closeModal(), { center: true });
   } catch (e) {
     $('#app').innerHTML = '<div class="loading">เปิดหน้าสั่งไม่สำเร็จ กรุณาลองใหม่อีกครั้ง หรือทักแชตร้านได้เลย<br><br><button class="btn ghost" onclick="location.reload()">ลองใหม่</button></div>';
@@ -379,7 +394,8 @@ function renderPickup() {
   $('#app').innerHTML = `
     <div class="hero"><small>สั่งล่วงหน้า · รับที่ร้าน</small><h1>${esc(cfg.shop)}</h1></div>
     ${loadLast().filter(lo => lo.pickupDate >= np.ds).map((lo, i) => `<div class="lastrow">${lo.cx ? `<div class="banner cxtxt">ออเดอร์ <b>${esc(lo.no)}</b> ถูกร้านยกเลิก · ทักแชตร้านได้เลยนะคะ</div>` : `<button class="banner lastbtn ${ST_CLS[lo.st] || ''}" data-last="${i}">ออเดอร์ <b>${esc(lo.no)}</b> · ${lo.st && ST_SHORT[lo.st] ? `<span class="stl">${ST_SHORT[lo.st]}</span>` : 'ดูสถานะ'} · รับ ${dayLabel(lo.pickupDate)} ${esc(lo.pickupTime)} น. ›</button>`}<button class="xdis" data-dismiss="${esc(lo.full)}" aria-label="ปิดป้ายนี้">✕</button></div>`).join('')}
-    ${cfg.ordersOpen ? (shopOpenNow() ? '' : `<div class="banner">ตอนนี้ร้านปิดอยู่ สั่งล่วงหน้าได้เลยนะคะ พนักงานจะกดรับออเดอร์เมื่อร้านเปิด ${nextOpenText()}</div>`) : '<div class="banner">ตอนนี้ร้านหยุดรับออเดอร์ออนไลน์ชั่วคราว ขออภัยด้วยนะคะ</div>'}
+    ${cfg.ordersOpen && specialText() ? `<div class="banner">📢 ${specialText()}</div>` : ''}
+    ${cfg.ordersOpen ? (shopOpenNow() ? '' : !canOrder() ? `<div class="banner">ร้านเปิดอีกครั้ง ${nextOpenText()} ค่ะ</div>` : `<div class="banner">ตอนนี้ร้านปิดอยู่ สั่งล่วงหน้าได้เลยนะคะ พนักงานจะกดรับออเดอร์เมื่อร้านเปิด ${nextOpenText()}</div>`) : '<div class="banner">ตอนนี้ร้านหยุดรับออเดอร์ออนไลน์ชั่วคราว ขออภัยด้วยนะคะ</div>'}
     <div class="sec">
       <h2>1. เลือกวันที่จะมารับ</h2>
       <p class="sub">สั่งล่วงหน้าได้ถึงพรุ่งนี้ ถ้าต้องการสั่งสำหรับงานหรือประชุม กรุณาติดต่อร้านโดยตรงนะคะ</p>
@@ -390,7 +406,7 @@ function renderPickup() {
       <h2>2. เลือกเวลารับ</h2>
       <p class="sub">${rng}</p>
       <div class="tgrid" id="tgrid">${slots.map(t => `<button class="chip ${pickup.time === fmtMin(t) ? 'on' : ''}" data-time="${fmtMin(t)}">${fmtMin(t)}</button>`).join('')}</div>
-    </div>` : '<div class="banner">ไม่มีเวลารับว่างในวันนี้</div>'}
+    </div>` : '<div class="banner">ยังไม่มีเวลารับให้เลือกในช่วงนี้ค่ะ</div>'}
     <div class="cartbar"><button class="btn" id="goMenu" style="display:block;max-width:520px;margin:0 auto"></button></div>
     <div class="cbspace"></div>`;
   const row = $('#daychips');
@@ -434,7 +450,7 @@ function timeExpired() {
   keepFields();
   const old = pickup.time ? `${dayLabel(pickup.date)} ${pickup.time} น.` : '';
   pickup.time = ''; view = 'pickup'; render(); window.scrollTo(0, 0);
-  alertBox(`<h3>เวลารับที่เลือกไว้ผ่านไปแล้ว</h3><p class="sub">${old ? 'เวลารับ ' + esc(old) + ' ' : ''}ไม่ทันเตรียมแล้วค่ะ รบกวนเลือกเวลารับใหม่อีกครั้งนะคะ ของในตะกร้ายังอยู่ครบค่ะ</p><button class="btn" id="mok">เลือกเวลาใหม่</button>`, () => closeModal());
+  alertBox(`<h3>เวลารับที่เลือกไว้ใช้ไม่ได้แล้ว</h3><p class="sub">${old ? 'เวลารับ ' + esc(old) + ' ' : ''}เลือกไม่ได้แล้วค่ะ รบกวนเลือกเวลารับใหม่อีกครั้งนะคะ ของในตะกร้ายังอยู่ครบค่ะ</p><button class="btn" id="mok">เลือกเวลาใหม่</button>`, () => closeModal());
 }
 function checkSlots() {
   if (!cfg || document.hidden || submitting) return;

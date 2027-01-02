@@ -83,6 +83,14 @@
   .sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:.15s}
   .sw.on{background:var(--ok)}
   .sw.on::after{left:27px}
+  .shop h4{margin:18px 0 6px;font-size:17px}
+  .shop .row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:8px}
+  .shop label{flex:1 1 130px;font-size:14px;color:var(--mute)}
+  .shop input,.shop select{display:block;width:100%;min-height:46px;margin-top:3px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:17px;background:#fff;color:var(--ink)}
+  .shop .now{background:var(--red-l);border-radius:12px;padding:12px;font-weight:700;font-size:17px}
+  .shop .warn{background:#fff4d6;border:1px solid #e8b931;border-radius:12px;padding:12px;margin-top:10px;font-size:16px;line-height:1.5}
+  .shop .sp{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+  .shop .chip{min-height:44px}
   .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#262626;color:#fff;padding:10px 18px;border-radius:999px;font-size:15px;z-index:20;max-width:90%}
   .err{background:var(--red-l);color:var(--red-d);padding:12px;border-radius:12px;margin-bottom:10px}
 </style>
@@ -90,7 +98,7 @@
 <body>
 <header>
   <h1>จงชงดี · ออเดอร์ LINE</h1>
-  <button class="pill" id="openBtn" onclick="toggleOrders()">กำลังโหลด…</button>
+  <button class="pill" id="openBtn" onclick="openShop()">กำลังโหลด…</button>
 </header>
 <nav id="tabs"></nav>
 <main>
@@ -232,7 +240,7 @@ function renderAlert(){
   if(n) b.innerHTML = `🔔 มีออเดอร์ใหม่ ${n} รายการ · กดรับออเดอร์<small>${!shopOpenNow()?'ตอนนี้ร้านปิดอยู่ เสียงเตือนจะดังเมื่อถึงเวลาเปิดร้าน':(soundOn?'เสียงจะดังจนกว่าจะกดรับ':'แตะปุ่มนี้เพื่อเปิดเสียงและรับออเดอร์')}</small>`;
 }
 function render(){ renderAlert(); renderTabs(); if(tab==='menu') renderMenu(); else renderOrders();
-  const b=document.getElementById('openBtn'); b.textContent = data.ordersOpen===false?'ปิดรับออเดอร์อยู่ · แตะเพื่อเปิด':'รับออเดอร์อยู่ · แตะเพื่อปิด'; b.className='pill'+(data.ordersOpen===false?' off':''); }
+  const b=document.getElementById('openBtn'), s=shopState(); b.textContent = s.pill; b.className='pill'+(s.off?' off':''); }
 
 function setTab(id){ tab=id; if(id==='menu') loadMenu(); render(); }
 
@@ -306,7 +314,7 @@ async function toggleOrders(){
   if(!on && !confirm('ปิดรับออเดอร์ออนไลน์ทั้งหมดตอนนี้ใช่ไหม?')) return;
   data.ordersOpen=on; if(menuData) menuData.ordersOpen=on; saveMenuLocal(); render(); toast(on?'เปิดรับออเดอร์แล้ว':'ปิดรับออเดอร์แล้ว');
   bg(async()=>{
-    try{ await run('staffSetOpen','orders','',on); }
+    try{ await run('staffSetOpen','orders','',on); if(sd) renderShop(); }
     catch(e){ data.ordersOpen=!on; if(menuData) menuData.ordersOpen=!on; render(); showErr('บันทึกไม่สำเร็จ ('+(e.message||e)+') ลองกดใหม่อีกครั้งนะครับ'); }
   });
 }
@@ -318,6 +326,69 @@ function copyPos(full){
 }
 function fallbackCopy(t,cb){ const a=document.createElement('textarea'); a.value=t; document.body.appendChild(a); a.select(); try{document.execCommand('copy');cb()}catch(e){} a.remove(); }
 
+
+/* ===== เปิด-ปิดร้าน: ปิดตอนนี้ · ปิดเร็ววันนี้ · วันหยุดพิเศษ ===== */
+let sd = null;
+const M2 = t => { const m=/^(\d{1,2}):(\d{2})$/.exec(t||''); return m ? +m[1]*60 + +m[2] : NaN; };
+const T2 = n => String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+const bk = () => { const d=new Date(Date.now()+7*3600e3); return { ds:d.toISOString().slice(0,10), min:d.getUTCHours()*60+d.getUTCMinutes() }; };
+const addD = (ds,n) => { const d=new Date(ds+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); };
+const dTh = ds => { const d=new Date(ds+'T00:00:00Z'); return ['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'][d.getUTCDay()]+' '+d.getUTCDate()+' '+['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'][d.getUTCMonth()]; };
+const specials = () => (data.special||[]).filter(s=>s.date>=bk().ds);
+function shopState(){
+  if(data.ordersOpen===false) return { off:true, pill:'ปิดรับออเดอร์อยู่ · แตะเพื่อเปิด', text:'ปิดรับออเดอร์ออนไลน์อยู่ จนกว่าจะกดเปิดเอง' };
+  const n=bk(), t=specials().find(s=>s.date===n.ds);
+  if(t && (!t.close || n.min>=M2(t.close))) return { off:true, sp:true, pill:'วันนี้ปิดแล้ว · แตะเพื่อตั้งค่า', text:t.close?'วันนี้ปิดร้านแล้ว ตั้งแต่ '+t.close+' น.':'วันนี้ปิดทั้งวัน' };
+  if(t) return { sp:true, pill:'วันนี้ปิด '+t.close+' น. · ตั้งค่า', text:'วันนี้ปิดเร็ว เวลา '+t.close+' น.' };
+  return { pill:'รับออเดอร์อยู่ · เปิด-ปิดร้าน', text:'รับออเดอร์ตามเวลาปกติ' };
+}
+function timeOpts(sel){ let o=''; for(let m=9*60;m<=17*60+30;m+=30) o+=`<option ${T2(m)===sel?'selected':''}>${T2(m)}</option>`; return o; }
+function openShop(){ sd = { kind:'off', warn:null, busy:false }; renderShop(); }
+function closeShop(){ sd=null; const v=document.getElementById('ov'); if(v) v.remove(); }
+function groups(){
+  const g=[]; specials().forEach(s=>{ const l=g[g.length-1];
+    if(l && l.close===s.close && l.note===s.note && addD(l.to,1)===s.date) l.to=s.date; else g.push({from:s.date,to:s.date,close:s.close,note:s.note}); });
+  return g;
+}
+function keepForm(){ if(!sd) return; ['spFrom','spTo','spTime','spNote','tdTime'].forEach(i=>{ const e=document.getElementById(i); if(e) sd[i]=e.value; }); }
+function renderShop(){
+  if(!sd) return; keepForm();
+  let v=document.getElementById('ov'); if(!v){ v=document.createElement('div'); v.id='ov'; v.className='ov'; document.body.appendChild(v); }
+  const old=v.querySelector('.sheet'), y=old?old.scrollTop:0, s=shopState(), t=bk().ds, dis=sd.busy?'disabled':'';
+  const today = data.ordersOpen===false ? `<div class="acts"><button class="btn" ${dis} onclick="toggleOrders();renderShop()">เปิดรับออเดอร์</button></div>`
+    : s.sp ? `<div class="acts"><button class="btn" ${dis} onclick="setDay('${t}','${t}','clear')">กลับไปใช้เวลาปกติของวันนี้</button></div>`
+    : `<div class="acts"><button class="btn" ${dis} onclick="closeNow()">ปิดร้านตอนนี้ (พรุ่งนี้เปิดเอง)</button></div>
+       <div class="row"><label>หรือปิดเร็ววันนี้ เวลา<select id="tdTime">${timeOpts(sd.tdTime||'15:00')}</select></label><button class="btn sec" ${dis} onclick="earlyToday()">ตั้งปิดเร็ว</button></div>`;
+  const list = groups().map(g=>`<div class="sp"><span><b>${dTh(g.from)}${g.to!==g.from?' ถึง '+dTh(g.to):''}</b><br>${g.close?'ปิดเร็ว '+esc(g.close)+' น.':'ปิดทั้งวัน'}${g.note?' · '+esc(g.note):''}</span><button class="chip del" ${dis} onclick="setDay('${g.from}','${g.to}','clear')">ยกเลิก</button></div>`).join('');
+  v.innerHTML = `<div class="sheet shop"><h3>เปิด-ปิดร้าน</h3>
+    <div class="now">ตอนนี้: ${esc(s.text)}</div>
+    ${sd.err?`<div class="err" style="margin:10px 0 0">${esc(sd.err)}</div>`:''}
+    ${sd.warn&&sd.warn.length?`<div class="warn">⚠️ มี ${sd.warn.length} ออเดอร์ที่ลูกค้านัดรับหลังร้านปิด กรุณาทักแชตแจ้งลูกค้า<br>${sd.warn.map(o=>`<b>${esc(o.no)}</b> ${esc(o.name)} · ${dTh(o.date)} ${esc(o.time)} น.`).join('<br>')}</div>`:''}
+    <h4>วันนี้</h4>${today}
+    <h4>ตั้งวันหยุดหรือปิดเร็วล่วงหน้า</h4>
+    <div class="row"><label>ตั้งแต่วันที่<input type="date" id="spFrom" min="${t}" value="${esc(sd.spFrom||addD(t,1))}" onchange="fixTo()"></label><label>ถึงวันที่<input type="date" id="spTo" min="${t}" value="${esc(sd.spTo||addD(t,1))}"></label></div>
+    <div class="row"><button class="chip ${sd.kind==='off'?'on':''}" onclick="sd.kind='off';renderShop()">ปิดทั้งวัน</button><button class="chip ${sd.kind==='early'?'on':''}" onclick="sd.kind='early';renderShop()">ปิดเร็ว</button></div>
+    <div class="row">${sd.kind==='early'?`<label>ปิดเวลา<select id="spTime">${timeOpts(sd.spTime||'15:00')}</select></label>`:''}<label>หมายเหตุ (ลูกค้าเห็น)<input id="spNote" maxlength="60" placeholder="เช่น หยุดปีใหม่" value="${esc(sd.spNote||'')}"></label></div>
+    <div class="acts"><button class="btn" ${dis} onclick="saveDays()">${sd.busy?'กำลังบันทึก…':'บันทึกวันหยุด'}</button></div>
+    ${list?`<h4>ที่ตั้งไว้แล้ว</h4>${list}`:''}
+    ${data.ordersOpen===false?'':`<h4>ปิดแบบไม่มีกำหนด</h4><div class="hint">ลูกค้าจะสั่งไม่ได้เลย จนกว่าจะกลับมากดเปิดเอง</div><div class="acts"><button class="btn gray" ${dis} onclick="toggleOrders();renderShop()">ปิดรับออเดอร์จนกว่าจะเปิดเอง</button></div>`}
+    <div class="acts"><button class="btn gray" onclick="closeShop()">เสร็จแล้ว</button></div></div>`;
+  v.querySelector('.sheet').scrollTop = sd.top ? 0 : y; sd.top = false;
+}
+function fixTo(){ const a=document.getElementById('spFrom'), b=document.getElementById('spTo'); if(a.value && (!b.value || b.value<a.value)) b.value=a.value; }
+function closeNow(){ if(confirm('ปิดร้านตอนนี้ใช่ไหม?\nลูกค้าจะสั่งรับวันนี้ไม่ได้ และพรุ่งนี้ระบบเปิดเองตามเวลาปกติ')) setDay(bk().ds,bk().ds,'now'); }
+function earlyToday(){ setDay(bk().ds,bk().ds,'early',document.getElementById('tdTime').value); }
+function saveDays(){ keepForm(); const f=sd.spFrom, t=sd.spTo||f; if(!f){ sd.err='กรุณาเลือกวันที่'; sd.top=true; renderShop(); return; } setDay(f,t,sd.kind,sd.spTime,sd.spNote); }
+async function setDay(from,to,kind,close,note){
+  if(!sd || sd.busy) return; sd.busy=true; sd.err=''; renderShop();
+  try{
+    const r = await run('staffSetDay',from,to,kind,close||'',note||'');
+    data.special = r.special; shopHours = r.hours; if(sd) sd.warn = r.affected;
+    if(sd && note!==undefined) { sd.spNote=''; const e=document.getElementById('spNote'); if(e) e.value=''; }
+    toast(kind==='clear'?'กลับไปใช้เวลาปกติแล้ว':'บันทึกแล้ว ลูกค้าจะเห็นภายใน 1 นาที');
+  }catch(e){ if(sd) sd.err='บันทึกไม่สำเร็จ: '+(e.message||e); }
+  if(sd){ sd.busy=false; sd.top=true; renderShop(); } render();
+}
 
 /* ===== แก้ไขออเดอร์ก่อนเริ่มทำ (ของหมด) ===== */
 let ed = null;
@@ -412,7 +483,7 @@ function beep(){
   [1047,1319,1568,2093].forEach(f=>{ tone(f,t0+2.0,0.9,'square',0.28); tone(f/2,t0+2.0,0.9,'triangle',0.4); });
 }
 
-const BUILD = 'b20261231-ntfy';
+const BUILD = 'b20270102-days';
 // เช็กทุก 3 นาทีว่ามีหน้าพนักงานเวอร์ชันใหม่ไหม (กันเครื่องร้านค้างหน้าเก่า)
 async function checkUpdate(){
   try{ const t = await (await fetch(location.pathname+'?v='+Date.now(), {cache:'no-store'})).text();
